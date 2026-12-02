@@ -5,7 +5,7 @@
 **Version described by this package:** `1.4.0`  
 **Stable branch:** `main`  
 **Development branch:** `develop`  
-**Updated:** 20 November 2026
+**Updated:** 2 December 2026
 
 ## DEV-007 — Post-v1.4.0 development and maintenance (20 November 2026)
 
@@ -15,6 +15,23 @@
 - The initial DEV-007 change is confined to this development record. No functional changes, version increment, target release version or publication date are agreed. The published source archive remains unchanged.
 - Review and prioritise candidate work before allocating DEV-007.1 onwards. Issue #16 remains unconfirmed in root cause; retain existing coordinator diagnostics and review new evidence if available. OpenTherm relay-control default disablement, mobile-device monitoring and physical battery depletion remain accepted live-testing limitations. Exceptional API failures have simulated coverage. These are not automatic commitments for this cycle.
 - Review the live issue tracker and outstanding contributions when accessible. No new live Home Assistant or Tado API tests are claimed. Preserve the historical record and apply the mandatory documentation and exact-package release gates for any future release.
+
+### DEV-007 — Agreed initial work programme (2 December 2026)
+
+The maintainer has agreed the following initial work packages, superseding the earlier planning-only status. Further fixes and enhancements may be added as evidence emerges. No implementation, target release version or publication date is agreed yet.
+
+| Work package | Scope | Priority |
+|---|---|---|
+| DEV-007.1 | Investigate and correct supplementary polling retry cadence after failed requests; distinguish attempt timing from successful-data freshness. | High |
+| DEV-007.2 | Improve safe API error classification and diagnostics, including HTTP status where available; preserve authentication and rate-limit handling. | High |
+| DEV-007.3 | Capability-aware optional polling: distinguish configured preference, confirmed support and operational failure; issue a single informative warning and suspend routine requests for confirmed unsupported features. | High |
+| DEV-007.4 | Review entity creation/availability, configuration behaviour and theoretical API usage accounting for unsupported features; preserve existing identities and user preferences. | Medium |
+
+Issue #19 reports a Flow Temperature optional dataset failure and Degraded Coordinator Health. The underlying cause is not yet established; reporter feedback is awaited. Disabling an unused Flow Temperature option is a possible interim workaround, not a confirmed resolution. The latest follow-up report on issue #16 was withdrawn as a mistake, according to the maintainer; the original root cause remains unconfirmed.
+
+Design direction: review all optional datasets, initially focusing on Flow Temperature, Hot Water and Mobile Devices. Confirmed unsupported features should produce one concise warning per home at startup or subsequent enablement, not repeated errors or routine polling, and should not count as operational failures in Coordinator Health. Preserve the configured checkbox preference and reassess on reload or re-enablement. Proposed warning: “Flow Temperature is enabled but is not supported by this heating system. Polling suspended.” WARNING level is recommended for this configuration condition. Do not infer permanent lack of support from a generic HTTP error or a transient failure. A valid empty mobile-device list is not itself evidence of unsupported capability; discovery of subsequently added devices must remain possible. Review endpoint-specific evidence and agree detailed detection and recovery rules before implementation.
+
+All changes must remain home-scoped, preserve existing entities and action interfaces, and avoid additional unnecessary API traffic. Validate failure cadence, capability classification, recovery, health reporting, API estimates and multi-home isolation; distinguish simulated tests from live Home Assistant/Tado testing. No functional changes or new tests are claimed by this planning entry.
 
 ## v1.4.0 release record
 
