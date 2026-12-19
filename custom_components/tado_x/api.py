@@ -31,7 +31,21 @@ class TadoXAuthError(Exception):
 
 
 class TadoXApiError(Exception):
-    """Exception for API errors."""
+    """API error with safe structured diagnostics, not response payloads."""
+
+    def __init__(self, message: str, *, status_code: int | None = None,
+                 category: str | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        if category is None:
+            if status_code is not None and status_code >= 500:
+                category = "server_error"
+            else:
+                category = {
+                    400: "bad_request", 403: "forbidden", 404: "not_found",
+                    405: "method_not_allowed", 408: "timeout", 429: "rate_limited",
+                }.get(status_code, "http_error" if status_code is not None else "api_error")
+        self.category = category
 
 
 class TadoXRateLimitError(TadoXApiError):
@@ -39,7 +53,7 @@ class TadoXRateLimitError(TadoXApiError):
 
     def __init__(self, message: str, reset_time: datetime | None = None):
         """Initialize with optional reset time."""
-        super().__init__(message)
+        super().__init__(message, status_code=429, category="rate_limited")
         self.reset_time = reset_time
 
 
@@ -343,7 +357,7 @@ class TadoXApi:
                 if response.status != 200:
                     # Avoid logging OAuth response bodies, which may contain sensitive data.
                     if response.status in (408, 429) or response.status >= 500:
-                        raise TadoXApiError(f"Token server temporarily unavailable: HTTP {response.status}")
+                        raise TadoXApiError(f"Token server temporarily unavailable: HTTP {response.status}", status_code=response.status, category="token_server_unavailable")
                     if response.status in (400, 401):
                         try:
                             error_data = await response.json()
@@ -354,12 +368,12 @@ class TadoXApi:
                             "invalid_grant", "invalid_client", "refresh_token_not_found"
                         ):
                             raise TadoXAuthError(f"Token refresh rejected: HTTP {response.status}")
-                    raise TadoXApiError(f"Token refresh failed: HTTP {response.status}")
+                    raise TadoXApiError(f"Token refresh failed: HTTP {response.status}", status_code=response.status, category="token_refresh_failed")
 
                 data = await response.json()
                 access_token = data.get("access_token")
                 if not access_token:
-                    raise TadoXApiError("Token server returned no access token")
+                    raise TadoXApiError("Token server returned no access token", category="invalid_response")
                 new_refresh_token = data.get("refresh_token", self._refresh_token)
                 expires_in = data.get("expires_in", 600)
                 # Update together before persisting the rotated credentials.
@@ -371,9 +385,9 @@ class TadoXApi:
                 _LOGGER.debug("Token refresh successful: home_id=%s, reason=%s, expires_in=%ss", self._home_id, reason, expires_in)
                 return True
         except asyncio.TimeoutError as err:
-            raise TadoXApiError("Timeout during token refresh") from err
+            raise TadoXApiError("Timeout during token refresh", category="timeout") from err
         except aiohttp.ClientError as err:
-            raise TadoXApiError(f"Network error during token refresh: {err}") from err
+            raise TadoXApiError("Network error during token refresh", category="network_error") from err
 
     def _token_is_stale(self) -> bool:
         """Refresh missing/unknown expiry or tokens expiring within 60 seconds."""
@@ -440,11 +454,11 @@ class TadoXApi:
                                 reset_time=self._api_call_reset_time,
                             )
                         if retry_response.status not in (200, 204):
-                            text = await retry_response.text()
-                            raise TadoXApiError(f"API error: {retry_response.status} - {text}")
+                            raise TadoXApiError(f"API error: HTTP {retry_response.status}",
+                                                status_code=retry_response.status)
                         if retry_response.status == 204 or retry_response.content_length == 0:
                             return None
-                        return await retry_response.json()
+                        return await self._response_json(retry_response)
 
                 if response.status == 429:
                     # Rate limited - raise specific exception with reset time
@@ -459,17 +473,26 @@ class TadoXApi:
                     )
 
                 if response.status not in (200, 204):
-                    text = await response.text()
-                    raise TadoXApiError(f"API error: {response.status} - {text}")
+                    raise TadoXApiError(f"API error: HTTP {response.status}",
+                                        status_code=response.status)
 
                 if response.content_length == 0 or response.status == 204:
                     return None
-                return await response.json()
+                return await self._response_json(response)
 
         except asyncio.TimeoutError as err:
-            raise TadoXApiError("Timeout talking to the Tado API") from err
+            raise TadoXApiError("Timeout talking to the Tado API", category="timeout") from err
         except aiohttp.ClientError as err:
-            raise TadoXApiError(f"Network error: {err}") from err
+            raise TadoXApiError("Network error talking to the Tado API", category="network_error") from err
+
+    @staticmethod
+    async def _response_json(response) -> Any:
+        """Decode an ordinary API response without disclosing invalid payloads."""
+        try:
+            return await response.json()
+        except (ValueError, aiohttp.ContentTypeError):
+            raise TadoXApiError("Invalid JSON in Tado API response",
+                                status_code=response.status, category="invalid_response") from None
 
     # My Tado API endpoints (user info)
     async def get_me(self) -> dict[str, Any]:
@@ -489,7 +512,7 @@ class TadoXApi:
             raise TadoXApiError("Home ID not set")
         result = await self._request("GET", f"{TADO_HOPS_API_URL}/homes/{self._home_id}/rooms")
         if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
-            raise TadoXApiError("Unexpected get_rooms response structure")
+            raise TadoXApiError("Unexpected get_rooms response structure", category="invalid_response")
         return result
 
     async def get_rooms_and_devices(self) -> dict[str, Any]:
@@ -498,7 +521,7 @@ class TadoXApi:
             raise TadoXApiError("Home ID not set")
         result = await self._request("GET", f"{TADO_HOPS_API_URL}/homes/{self._home_id}/roomsAndDevices")
         if not isinstance(result, dict) or not isinstance(result.get("rooms"), list) or any(not isinstance(item, dict) for item in result["rooms"]):
-            raise TadoXApiError("Unexpected get_rooms_and_devices response structure")
+            raise TadoXApiError("Unexpected get_rooms_and_devices response structure", category="invalid_response")
         return result
 
     async def set_room_temperature(
@@ -638,7 +661,7 @@ class TadoXApi:
             raise TadoXApiError("Home ID not set")
         result = await self._request("GET", f"{TADO_MY_API_URL}/homes/{self._home_id}/state")
         if not isinstance(result, dict) or "presence" not in result:
-            raise TadoXApiError("Unexpected get_home_state response structure")
+            raise TadoXApiError("Unexpected get_home_state response structure", category="invalid_response")
         return result
 
     async def set_presence_home(self) -> None:
@@ -880,7 +903,7 @@ class TadoXApi:
             f"{TADO_MY_API_URL}/homes/{self._home_id}/weather",
         )
         if not isinstance(result, dict):
-            raise TadoXApiError("Unexpected get_weather response structure")
+            raise TadoXApiError("Unexpected get_weather response structure", category="invalid_response")
         return result
 
     # Mobile Devices endpoints
@@ -896,7 +919,7 @@ class TadoXApi:
             f"{TADO_MY_API_URL}/homes/{self._home_id}/mobileDevices",
         )
         if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
-            raise TadoXApiError("Unexpected get_mobile_devices response structure")
+            raise TadoXApiError("Unexpected get_mobile_devices response structure", category="invalid_response")
         return result
 
     async def get_air_comfort(self) -> dict[str, Any]:
@@ -912,7 +935,7 @@ class TadoXApi:
             f"{TADO_HOPS_API_URL}/homes/{self._home_id}/airComfort",
         )
         if not isinstance(result, dict):
-            raise TadoXApiError("Unexpected get_air_comfort response structure")
+            raise TadoXApiError("Unexpected get_air_comfort response structure", category="invalid_response")
         return result
 
     # Schedule endpoints (Tado X / Hops API, rooms)
@@ -1185,7 +1208,7 @@ class TadoXApi:
             f"{TADO_MINDER_API_URL}/homes/{self._home_id}/runningTimes?from={from_date}&to={to_date}",
         )
         if not isinstance(result, dict):
-            raise TadoXApiError("Unexpected get_running_times response structure")
+            raise TadoXApiError("Unexpected get_running_times response structure", category="invalid_response")
         return result
 
     # Flow Temperature Optimization endpoints
@@ -1216,7 +1239,7 @@ class TadoXApi:
             f"{TADO_HOPS_API_URL}/homes/{self._home_id}/settings/flowTemperatureOptimization",
         )
         if not isinstance(result, dict):
-            raise TadoXApiError("Unexpected get_flow_temperature_optimization response structure")
+            raise TadoXApiError("Unexpected get_flow_temperature_optimization response structure", category="invalid_response")
         return result
 
     async def set_max_flow_temperature(self, temperature: int) -> None:
@@ -1270,7 +1293,7 @@ class TadoXApi:
             f"{TADO_HOPS_API_URL}/homes/{self._home_id}/programmer/domesticHotWater/state",
         )
         if not isinstance(result, dict):
-            raise TadoXApiError("Unexpected get_domestic_hot_water_state response structure")
+            raise TadoXApiError("Unexpected get_domestic_hot_water_state response structure", category="invalid_response")
         return result
 
     async def set_domestic_hot_water_temperature(self, temperature: int) -> None:

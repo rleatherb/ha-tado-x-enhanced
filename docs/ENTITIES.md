@@ -54,7 +54,7 @@ The 60-minute rolling estimate is based on observed consumption and can under- o
 
 | Diagnostic | Description | Version |
 | :--- | :--- | :---: |
-| Coordinator Health | Refresh health and command outcome diagnostics. | 1.4.0 |
+| Coordinator Health | Refresh health and command outcome diagnostics, including Healthy with warnings and suspended optional datasets. | 1.4.0; updated 1.4.1 |
 | Tado Home ID | The internal Tado identifier for this home. | 1.0.0 |
 
 
@@ -240,11 +240,11 @@ A **Blink Display** configuration button is created for each physical Tado X dev
 
 ### Coordinator Health
 
-The home-level diagnostic sensor reports Initialising, Healthy, Degraded, Stale, Error, Rate limited or Authentication required. Attributes show UTC refresh timestamps, duration, outcome, counters, in-progress status, failed optional datasets and error type. A local check every 30 seconds detects stale data after three main polling intervals (minimum 90 seconds), without API requests. The watchdog runs while the sensor is enabled and loaded. Cached rate-limited responses do not count as fresh updates. Healthy indicates successful coordinator snapshots, not proof that Tado's underlying measurements have changed. Counters reset on reload.
+The home-level diagnostic sensor reports Initialising, Healthy, Healthy with warnings, Degraded, Stale, Error, Rate limited or Authentication required. Attributes show UTC refresh timestamps, duration, outcome, counters, in-progress status, failed optional datasets and error type. A local check every 30 seconds detects stale data after three main polling intervals (minimum 90 seconds), without API requests. The watchdog runs while the sensor is enabled and loaded. Cached rate-limited responses do not count as fresh updates. Healthy and Healthy with warnings indicate successful coordinator snapshots, not proof that Tado's underlying measurements have changed. Counters reset on reload.
 
-Ordinary optional dataset failures retain the last successful optional values (running times only within the same day) while allowing fresh core readings to update. Coordinator Health reports Degraded and identifies failed datasets until successful retrieval or disabling the feature. Without cached values, optional data use existing empty or unknown defaults. Authentication failures and HTTP 429 responses retain separate whole-update handling; cached rate-limited snapshots do not advance the fresh-update timestamp.
+Ordinary optional dataset failures retain the last successful optional values (running times only within the same day) while allowing fresh core readings to update. Coordinator Health reports Degraded and identifies failed datasets until successful retrieval, disabling the feature or capability suspension. When Flow Temperature or Hot Water reaches the endpoint-specific suspension rule described in [Configuration](CONFIGURATION.md#optional-capabilities-that-appear-unavailable), Coordinator Health lists that dataset separately and reports **Healthy with warnings** if core refreshes are successful and no active optional failure remains. The raw state for automations is `healthy_with_warnings`. Degraded takes precedence if another optional request fails; rate limiting, authentication required, staleness, error and initialisation retain their existing precedence. Disabling the last suspended option or succeeding after a reload/re-enablement removes the warning condition. Review automations that test only for `healthy` if suspended capabilities are acceptable. Loaded entities for the suspended feature are unavailable. Existing entity registry identities are retained. Without cached values, optional data use existing empty or unknown defaults. Authentication failures and HTTP 429 responses retain separate whole-update handling; cached rate-limited snapshots do not advance the fresh-update timestamp.
 
-Coordinator Health also exposes `last_command_refresh_requested`, `last_command_refresh_completed`, `last_command_refresh_outcome` and `command_refresh_pending`. These describe the latest monitored post-command coordinator request, not confirmation that Tado has applied a command. A refresh already running when the request arrives does not resolve it; the next actual fetch that starts after the request does. Multiple requests may share a fetch. Outcomes are pending, success, degraded, error, rate_limited, authentication_required or cancelled. A request that fails before a fetch completes is recorded as error; the original successful write is not treated as failed. Read-only refresh requests are not recorded as commands. No extra polling is introduced.
+Coordinator Health also exposes `last_command_refresh_requested`, `last_command_refresh_completed`, `last_command_refresh_outcome` and `command_refresh_pending`. These describe the latest monitored post-command coordinator request, not confirmation that Tado has applied a command. A refresh already running when the request arrives does not resolve it; the next actual fetch that starts after the request does. Multiple requests may share a fetch. Outcomes are pending, success, degraded, error, rate_limited, authentication_required or cancelled. Healthy with warnings is a sensor state, not a command-refresh outcome: a successful core fetch with only suspended datasets still records success. A request that fails before a fetch completes is recorded as error; the original successful write is not treated as failed. Read-only refresh requests are not recorded as commands. No extra polling is introduced.
 
 #### Coordinator Health attributes
 
@@ -258,6 +258,8 @@ Coordinator Health also exposes `last_command_refresh_requested`, `last_command_
 | `successful_refreshes` | Number of successful core fetches, including degraded updates |
 | `failed_refreshes` | Number of unsuccessful attempts, excluding cancellations |
 | `failed_optional_datasets` | Mapping of failed optional datasets to exception types |
+| `failed_optional_dataset_details` | Mapping of failed optional datasets to safe error categories and HTTP status codes (null if no status is available) |
+| `suspended_optional_datasets` | Mapping of suspended datasets to reason (`endpoint_unavailable`) and HTTP status (404); excluded from operational failure status |
 | `last_error_type` | Exception type for latest whole-update failure, or null |
 | `polling_interval_seconds` | Current main polling interval |
 | `staleness_threshold_seconds` | Greater of 90 seconds and three main polling intervals |
@@ -272,9 +274,10 @@ Coordinator Health also exposes `last_command_refresh_requested`, `last_command_
 Before reloading the integration, open the affected Tado X Home device → Diagnostics → **Coordinator Health**, or locate its entity in Developer Tools → States to inspect all attributes. Record the home and room IDs, time, app temperature/target/heating demand and the matching HA states.
 
 - If `last_successful_refresh` is old or the state is Stale, compare it with `last_attempted_refresh`, `refresh_in_progress`, and `staleness_threshold_seconds` to distinguish a stalled fetch from repeated failures.
-- If Degraded, inspect `failed_optional_datasets`; core room readings should still be refreshed. If Error, Rate limited or Authentication required, examine `last_error_type`, `last_refresh_outcome` and failure counters.
+- If Degraded, inspect `failed_optional_datasets` and `failed_optional_dataset_details`; core room readings should still be refreshed. A generic HTTP error is not proof that the selected feature is unsupported. If Error, Rate limited or Authentication required, examine `last_error_type`, `last_refresh_outcome` and failure counters.
+- If Healthy with warnings, inspect `suspended_optional_datasets`: the indicated optional endpoint is not being polled even if its option is selected. Reload or disable and re-enable that option if you expect the feature to be available.
 - After a command, compare the requested/completed timestamps and outcome. Pending indicates no qualifying update has resolved the request yet; success indicates a fetched snapshot, not proof of physical application.
-- If Healthy but values differ, enable debug logging for `custom_components.tado_x.coordinator` and reproduce the problem. Compare the logged `Coordinator room snapshot` (home ID, room ID, temperature, target and demand) with the app and HA entities. Save refresh started/completed and command refresh messages before reloading, since counters reset on reload. Remove credentials and identifying information before sharing logs in an issue.
+- If Healthy or Healthy with warnings but core values differ, enable debug logging for `custom_components.tado_x.coordinator` and reproduce the problem. Compare the logged `Coordinator room snapshot` (home ID, room ID, temperature, target and demand) with the app and HA entities. Save refresh started/completed and command refresh messages before reloading, since counters reset on reload. Remove credentials and identifying information before sharing logs in an issue.
 
 ```yaml
 logger:

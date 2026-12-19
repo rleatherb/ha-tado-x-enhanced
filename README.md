@@ -4,7 +4,7 @@ An independently maintained custom integration for controlling and monitoring **
 
 Tado X Enhanced builds on the original [Tado X integration by exabird](https://github.com/exabird/ha-tado-x) (version v1.8.11), adding multi-home support, Home and Away schedule management, reusable schedule profiles, domestic hot-water controls, richer room diagnostics and API quota forecasting.
 
-> **Version:** 1.4.0. See [GitHub Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases) for available downloads. Some features depend on your Tado hardware, subscription and API responses. This is a cloud-based integration and is subject to Tado API limits. Code development and documentation assisted by AI.
+> **Version:** 1.4.1. See [GitHub Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases) for available downloads. Some features depend on your Tado hardware, subscription and API responses. This is a cloud-based integration and is subject to Tado API limits. Code development and documentation assisted by AI.
 
 **[Changelog](CHANGELOG.md)** · [Report an issue](https://github.com/rleatherb/ha-tado-x-enhanced/issues) · [Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases)
 
@@ -17,9 +17,9 @@ Tado X Enhanced builds on the original [Tado X integration by exabird](https://g
 - **Holiday mode:** Get and set Holiday mode (requires Tado Auto-Assist subscription)
 - **Historic data:** Retrieve historic data for temperature, humidity and heating (requires Tado Auto-Assist subscription for days before today).
 - **Hot water:** Where supported, view hot-water state, choose Schedule/Off/Boost and inspect boost or schedule-change timing; compatible OpenTherm systems expose hot-water temperature control.
-- **Coordinator reliability:** Per-home health and command-refresh diagnostics, stale-data detection and optional dataset failure isolation.
+- **Coordinator reliability:** Per-home health and command-refresh diagnostics, stale-data detection, optional dataset failure isolation and explicit warnings when unavailable capabilities are suspended.
 - **Physical devices:** Capability-driven Blink Display buttons and depleted battery reporting.
-- **Open window status:** Open window expiry and remaining time available via `open_window_detected`, `open_window_ends_at`, and `open_window_remaining_minutes `climate attributes.
+- **Open window status:** Open window expiry and remaining time available via `open_window_detected`, `open_window_ends_at`, and `open_window_remaining_minutes` climate attributes.
 - **API monitoring:** Track quota limit, remaining calls, current usage, rolling observed daily usage and theoretical daily usage. Learn the approximate reset time from server-reported quota observations rather than assuming a fixed clock time.
 - **Additional data:** Heating running time, weather, air comfort, mobile presence and Energy IQ actions where supported and enabled.
 - **Authentication reliability:** Serialised token renewal, improved recovery from temporary authentication-server failures, and per-home debug logging for successful refreshes.
@@ -137,7 +137,7 @@ The Tado X Home device has Holiday Mode, Holiday Status, Holiday Start, Holiday 
 
 ### Holiday date display and hot-water states
 
-The Home device now also provides **Holiday Start (Local)** and **Holiday End (Local)**, displaying absolute local dates and times. The original timestamp entities remain unchanged for automations. During active holidays, `HOLIDAY_MODE_OFF` is recognised as a hot-water state and shown as Off by the Hot Water Mode selector. Holiday changes refresh hot-water state promptly.
+The Home device provides **Holiday Start (Local)** and **Holiday End (Local)**, displaying absolute local dates and times. The original timestamp entities remain unchanged for automations. During active holidays, `HOLIDAY_MODE_OFF` is recognised as a hot-water state and shown as Off by the Hot Water Mode selector. Holiday changes refresh hot-water state promptly.
 
 **Known Tado behaviour:** After cancelling Holiday Mode, Tado may leave domestic hot water Off instead of restoring Schedule, including when the holiday was controlled entirely in the Tado app. Tado X Enhanced reports the API state and does not automatically restore Schedule. If necessary, restore Schedule manually.
 
@@ -183,11 +183,11 @@ max: 10
 
 ### API usage projections
 
-The existing **API estimated daily usage** sensor extrapolates observed consumption over the last 60 minutes (provisional after 10 minutes). For slow polling, this can miss infrequent requests or temporarily overstate their contribution. Its freshness tolerance follows the configured main polling interval. The new **API theoretical daily usage** sensor immediately projects the periodic request workload from current main/supplementary/schedule settings and room count, with a per-category calls/day breakdown in attributes. Neither sensor makes extra API calls. The theoretical model excludes unpredictable activity and is not a guaranteed upper bound.
+The existing **API estimated daily usage** sensor extrapolates observed consumption over the last 60 minutes (provisional after 10 minutes). For slow polling, this can miss infrequent requests or temporarily overstate their contribution. Its freshness tolerance follows the configured main polling interval. The **API theoretical daily usage** sensor immediately projects the periodic request workload from current main/supplementary/schedule settings and room count, with a per-category calls/day breakdown in attributes. Neither sensor makes extra API calls. The theoretical model excludes unpredictable activity and is not a guaranteed upper bound.
 
 ### Whole-home actions
 
-Five actions apply to all configured rooms of one selected Tado home: `set_climate_timer_home`, `set_hvac_mode_home`, `set_away_schedule_home`, `save_schedule_profile_home`, and `restore_schedule_profile_home`. Profile names are home-wide; saved schedules remain per-room. Operations continue after individual failures and report partial results. **Reload the integration after adding a new Tado room** before using whole-home actions on that room. The home device also exposes a Schedule profile status sensor (common profile name, `Mixed` or `Custom`). Temperature sliders now use 0.1 °C increments. See [Action documentation](docs/ACTIONS.md).
+Five actions apply to all configured rooms of one selected Tado home: `set_climate_timer_home`, `set_hvac_mode_home`, `set_away_schedule_home`, `save_schedule_profile_home`, and `restore_schedule_profile_home`. Profile names are home-wide; saved schedules remain per-room. Operations continue after individual failures and report partial results. **Reload the integration after adding a new Tado room** before using whole-home actions on that room. The home device also exposes a Schedule profile status sensor (common profile name, `Mixed` or `Custom`). Temperature sliders use 0.1 °C increments. See [Action documentation](docs/ACTIONS.md).
 
 ### Historical heating durations
 
@@ -199,7 +199,7 @@ Supported physical Tado X devices expose a **Blink Display** button when the dev
 
 ### Coordinator health and OpenTherm
 
-See [Entities](docs/ENTITIES.md#coordinator-health) for health diagnostics and [OpenTherm hot-water setpoint](docs/ENTITIES.md#opentherm-hot-water-setpoint) for capability-dependent temperature control and relay-control limitations.
+Coordinator Health identifies failed optional datasets, with error categories and HTTP status codes where available. Ordinary failed supplementary reads respect the configured polling multiplier. Flow Temperature and Hot Water polling is suspended per home after two consecutive HTTP 404 responses before a successful read in the current session; the saved option remains selected, suspended datasets are shown separately in Coordinator Health, and routine API usage estimates exclude them. The coordinator reports **Healthy with warnings** (`healthy_with_warnings`) when core updates are successful and no active optional failure remains, but one or more selected datasets are suspended. Healthy indicates there are no such warnings. Automations checking specifically for Healthy may need to account for the additional state. Reload or disable and re-enable the option to retry. Other errors keep normal retry behaviour. See [Entities](docs/ENTITIES.md#coordinator-health) for health diagnostics and [OpenTherm hot-water setpoint](docs/ENTITIES.md#opentherm-hot-water-setpoint) for capability-dependent temperature control and relay-control limitations.
 
 ## Compatibility and limitations
 
@@ -211,6 +211,8 @@ See [Entities](docs/ENTITIES.md#coordinator-health) for health diagnostics and [
 - The original `1.0.0` release was validated on a separate Home Assistant test installation, including a HACS handover from the original Exabird integration. Version `1.1.0` passed regression testing, including Home Assistant 2026.11 climate compatibility checks. For `1.1.1`, the maintainer confirmed that the Holiday Mode date-update correction works against the live Tado API. For `1.1.2`, automatic token refresh and credential persistence were confirmed for both homes; live authentication failure recovery and a complete regression run have not been verified. For v1.2.0, the maintainer confirmed polling, options and action behaviour, API monitoring, and seven functional regression checks across the available homes. For v1.3.0, the maintainer reported successful Home Assistant tests of the whole-home actions, home profile status and temperature selectors; the Marketplace replacement procedure was repeated twice in a disposable VirtualBox environment, with four recorded device IDs and five renamed entity IDs retained. This is not a guarantee of preservation on other systems. The updated Holiday Mode polling default has static regression coverage but no separately reported live verification. Flow Temperature was not available for live testing. Upgrade compatibility with every earlier installation and Home Assistant release has not been established.
 
 - **Version 1.4.0 validation:** The maintainer reported successful live tests of schedule controls, heating durations, device identification, coordinator diagnostics and command refreshes, and all ten combined-system checks on two non-OpenTherm homes. OpenTherm setpoint operation was reported working by an external tester; the latest relay-control default-disablement behaviour has not been confirmed on OpenTherm hardware. Physical battery depletion and mobile device monitoring were not live-tested. Exceptional API failure conditions have simulated coverage. The root cause of [issue #16](https://github.com/rleatherb/ha-tado-x-enhanced/issues/16) remains unconfirmed.
+
+- **Version 1.4.1 maintenance validation:** Live testing of supplementary failure diagnostics, Flow Temperature suspension on an installation without that capability, warning logging, recovery by option toggling, API projections and two-home isolation succeeded. Automated regression tests cover retry timing, date rollover, supported and unavailable Hot Water/Flow Temperature paths, interrupted attempts, reload state, entity availability and Coordinator Health state precedence. Unsupported Hot Water and supported Flow Temperature control are not established by the maintainer's live tests.
 
 ## Releases and changes
 

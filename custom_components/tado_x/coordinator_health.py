@@ -15,6 +15,8 @@ class CoordinatorHealth:
         self.successes = self.failures = self.consecutive_failures = 0
         self.error = None
         self.optional_errors = {}
+        self.optional_error_details = {}
+        self.suspended_optional_datasets = {}
         self.command_sequence = 0
         self.command_attempt_sequence = 0
         self.command_requested_at = None
@@ -69,7 +71,11 @@ class CoordinatorHealth:
             return "error"
         if self.last_success is None:
             return "initialising"
-        return "degraded" if self.optional_errors else "healthy"
+        if self.optional_errors:
+            return "degraded"
+        if self.suspended_optional_datasets:
+            return "healthy_with_warnings"
+        return "healthy"
 
     def attributes(self, interval):
         return {
@@ -81,6 +87,13 @@ class CoordinatorHealth:
             "successful_refreshes": self.successes,
             "failed_refreshes": self.failures,
             "failed_optional_datasets": dict(self.optional_errors),
+            "failed_optional_dataset_details": {
+                feature: dict(details) for feature, details in self.optional_error_details.items()
+                if feature in self.optional_errors
+            },
+            "suspended_optional_datasets": {
+                feature: dict(details) for feature, details in self.suspended_optional_datasets.items()
+            },
             "last_error_type": self.error,
             "polling_interval_seconds": interval,
             "staleness_threshold_seconds": max(90, 3 * interval),

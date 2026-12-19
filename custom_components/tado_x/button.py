@@ -191,8 +191,17 @@ class TadoXButton(CoordinatorEntity[TadoXDataUpdateCoordinator], ButtonEntity):
             model="Tado X Home",
         )
 
+    @property
+    def available(self) -> bool:
+        if self.entity_description.key in _RELAY_DHW_KEYS:
+            return super().available and self.coordinator.is_optional_polling_enabled("hot_water")
+        return super().available
+
     async def async_press(self) -> None:
         """Handle the button press."""
+        if (self.entity_description.key in _RELAY_DHW_KEYS
+                and not self.coordinator.is_optional_polling_enabled("hot_water")):
+            raise HomeAssistantError("Hot Water control is unavailable")
         await self.entity_description.press_fn(self.coordinator)
         await self.coordinator.async_request_command_refresh()
 

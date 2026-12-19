@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -249,16 +250,21 @@ class TadoXFlowTempAutoAdaptationSwitch(CoordinatorEntity[TadoXDataUpdateCoordin
     def available(self) -> bool:
         """Return True if entity is available."""
         data = self.coordinator.data
-        return data is not None and data.has_flow_temp_control
+        return bool(self.coordinator.is_optional_polling_enabled("flow_temp")
+                    and data is not None and data.has_flow_temp_control)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable flow temperature auto-adaptation."""
+        if not self.available:
+            raise HomeAssistantError("Flow Temperature control is unavailable")
         await self.coordinator.api.set_flow_temp_auto_adaptation(True)
         self.coordinator.invalidate_supplementary("flow_temp")
         await self.coordinator.async_request_command_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable flow temperature auto-adaptation."""
+        if not self.available:
+            raise HomeAssistantError("Flow Temperature control is unavailable")
         await self.coordinator.api.set_flow_temp_auto_adaptation(False)
         self.coordinator.invalidate_supplementary("flow_temp")
         await self.coordinator.async_request_command_refresh()

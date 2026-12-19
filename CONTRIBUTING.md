@@ -80,7 +80,7 @@ When applicable, test the following:
 - **Climate control:** manual overrides, timer termination, and return to scheduled control.
 - **Hot water:** scheduled operation, Off, Away settings, and boosts.
 - **Entities:** unique IDs, names, availability, restored entity IDs, and device association.
-- **API usage:** polling frequency, quota reporting, authentication failures, rate limits, and transient network failures.
+- **API usage:** polling frequency, quota reporting, authentication failures, rate limits, transient network failures, and home-scoped suspension of apparently unavailable capabilities. Check that suspended datasets do not mask active failures and that Coordinator Health distinguishes Healthy from Healthy with warnings.
 - **Compatibility:** existing Home Assistant installations and unchanged public action names.
 
 Tests requiring real hardware should be identified as such. Do not claim that an untested change has been verified against the Tado service.

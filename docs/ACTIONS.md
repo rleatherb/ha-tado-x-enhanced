@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Schedules](SCHEDULES.md) · [Examples](EXAMPLES.md) · [Architecture](ARCHITECTURE.md)
 
-Tado X Enhanced v1.4.0 registers **31 actions** under `tado_x`, available in **Developer Tools → Actions**. The following parameters were checked against the service schemas in `custom_components/tado_x/__init__.py` and descriptions in `services.yaml`.
+Tado X Enhanced v1.4.1 registers **31 actions** under `tado_x`, available in **Developer Tools → Actions**. The following parameters were checked against the service schemas in `custom_components/tado_x/__init__.py` and descriptions in `services.yaml`.
 
 **Targeting:** `entity_id` identifies a room climate entity and resolves its home. For home-level actions, `device_id` identifies the **Tado X Home** device; it may be omitted only when a single home is configured. `set_temperature_offset` requires the physical device's `device_id`. Profile names are free-text strings (up to 80 characters), validated against the names defined for the selected home.
 
@@ -78,7 +78,7 @@ Read and write operations require Tado cloud access and are subject to API quota
 
 ## Programmatic polling configuration
 
-`tado_x.set_polling_options` accepts an optional Tado X Home `device_id` and any subset of polling options. The device is inferred when exactly one Tado X home is configured; with multiple homes, select the Tado X Home device. Unspecified options remain unchanged. All settings are validated before being saved and applied immediately, without a Home Assistant restart. Changes persist after restart.
+`tado_x.set_polling_options` accepts an optional Tado X Home `device_id` and any subset of polling options. The device is inferred when exactly one Tado X home is configured; with multiple homes, select the Tado X Home device. Unspecified options remain unchanged. All settings are validated before being saved and applied immediately, without a Home Assistant restart. Changes persist after restart. To retry a suspended Flow Temperature or Hot Water endpoint without reloading, set the corresponding enable flag to false, then true in a separate action. The saved enabled preference alone does not prove the capability is operational. See [Configuration](CONFIGURATION.md#optional-capabilities-that-appear-unavailable).
 
 ```yaml
 action: tado_x.set_polling_options

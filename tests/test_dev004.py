@@ -10,13 +10,13 @@ for name in ('const.py', 'config_flow.py', 'coordinator.py', 'holiday_mode.py', 
 # Execute the actual coordinator's pure caching/accounting methods in a small stub.
 mod = ast.parse((root/'coordinator.py').read_text())
 cls = next(n for n in mod.body if isinstance(n, ast.ClassDef) and n.name == 'TadoXDataUpdateCoordinator')
-names = {'get_api_calls_per_update', 'should_refresh_supplementary', 'mark_supplementary_success', 'update_supplementary_settings'}
+names = {'get_api_calls_per_update', 'is_optional_polling_enabled', 'should_refresh_supplementary', 'mark_supplementary_attempt', 'mark_supplementary_success', 'update_supplementary_settings'}
 methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
 module = ast.Module(body=[ast.ClassDef(name='Stub', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])
 ns = {'Any': object}
 exec(compile(ast.fix_missing_locations(module), '<extracted coordinator methods>', 'exec'), ns)
 obj = ns['Stub']()
-obj.health = type("Health", (), {"optional_errors": {}})()
+obj.health = type("Health", (), {"optional_errors": {}, "optional_error_details": {}, "suspended_optional_datasets": {}})()
 for key in ('weather', 'mobile_devices', 'air_comfort', 'running_times', 'flow_temp', 'hot_water'):
     setattr(obj, 'enable_'+key, True)
 assert obj.get_api_calls_per_update() == 9
@@ -24,9 +24,11 @@ obj.enable_flow_temp = False
 assert obj.get_api_calls_per_update() == 8
 obj._scan_interval = 30
 obj._supplementary_last_success = {}
+obj._supplementary_last_attempt = {}
 obj._supplementary_cache = {}
 obj.supplementary_poll_multiplier = 5
 assert obj.should_refresh_supplementary('weather')
+obj.mark_supplementary_attempt('weather')
 obj.mark_supplementary_success('weather', {'temperature': 10})
 assert not obj.should_refresh_supplementary('weather')
 assert obj._supplementary_cache['weather'] == {'temperature': 10}

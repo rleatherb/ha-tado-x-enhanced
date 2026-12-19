@@ -239,6 +239,10 @@ class TadoXDhwModeSelect(CoordinatorEntity[TadoXDataUpdateCoordinator], SelectEn
         )
 
     @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.is_optional_polling_enabled("hot_water")
+
+    @property
     def current_option(self) -> str | None:
         """Return the current domestic hot water mode."""
         data = self.coordinator.data
@@ -255,6 +259,8 @@ class TadoXDhwModeSelect(CoordinatorEntity[TadoXDataUpdateCoordinator], SelectEn
 
     async def async_select_option(self, option: str) -> None:
         """Change the domestic hot water mode."""
+        if not self.coordinator.is_optional_polling_enabled("hot_water"):
+            raise HomeAssistantError("Hot Water control is unavailable")
         try:
             if option == DHW_BOOST:
                 await self.coordinator.api.boost_domestic_hot_water()

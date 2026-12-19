@@ -14,6 +14,12 @@ The maintainer repeated a migration twice on a **disposable VirtualBox Home Assi
 
 If the integration manages important heating automations, arrange a safe time for replacement and confirm heating operation afterwards. If you are unwilling to risk registry loss, **do not perform the Marketplace uninstall**; retain the working integration until a safe alternative has been established.
 
+## Updating an existing Tado X Enhanced installation
+
+If you already use Tado X Enhanced from this repository, update it through the repository manager or replace the integration files using the manual method, then restart Home Assistant. Make and verify a backup first. **Do not uninstall the existing Enhanced integration or delete configured Tado homes to install a maintenance update.** Version 1.4.1 retains the existing domain, configuration and entity IDs. After restart, check Coordinator Health and API usage for each home. Review automations that explicitly require `healthy`: the sensor can now also report Healthy with warnings when selected optional capabilities have been suspended.
+
+The procedures below for replacing the original Exabird integration concern a different migration, not an ordinary Enhanced update.
+
 ## A. Fresh installation — Home Assistant 2026.11 and later (Marketplace)
 
 1. Open **Settings → Marketplace**. Open the top-right **⋮** menu and choose **Custom repositories**.

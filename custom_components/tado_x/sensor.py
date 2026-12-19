@@ -612,6 +612,12 @@ class TadoXHomeSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEntit
             manufacturer="Tado",
         )
 
+    @property
+    def available(self) -> bool:
+        if self.entity_description.key in ("dhw_state", "dhw_boost_ends", "dhw_next_schedule_change"):
+            return super().available and self.coordinator.is_optional_polling_enabled("hot_water")
+        return super().available
+
     def _theoretical_projection(self):
         """Calculate from live settings, not a stale config-entry snapshot."""
         coordinator = self.coordinator
@@ -624,10 +630,10 @@ class TadoXHomeSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEntit
             weather=coordinator.enable_weather,
             air_comfort=coordinator.enable_air_comfort,
             running_times=coordinator.enable_running_times,
-            flow_temp=coordinator.enable_flow_temp,
+            flow_temp=coordinator.is_optional_polling_enabled("flow_temp"),
             holiday_mode=bool(holiday and holiday.poll_enabled),
             mobile_devices=coordinator.enable_mobile_devices,
-            hot_water=coordinator.enable_hot_water,
+            hot_water=coordinator.is_optional_polling_enabled("hot_water"),
             schedule_enabled=bool(manager and manager.poll_enabled),
             schedule_interval=manager.poll_interval if manager else 3600,
             room_count=len(coordinator.data.rooms),
@@ -957,7 +963,7 @@ class TadoXCoordinatorHealthSensor(SensorEntity):
     _attr_translation_key = "coordinator_health"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["initialising", "healthy", "degraded", "stale", "error",
+    _attr_options = ["initialising", "healthy", "healthy_with_warnings", "degraded", "stale", "error",
                      "rate_limited", "authentication_required"]
     _attr_icon = "mdi:heart-pulse"
     _attr_should_poll = False
@@ -983,7 +989,11 @@ class TadoXCoordinatorHealthSensor(SensorEntity):
     def _check_health(self, now=None):
         state = self.native_value
         if state != self._previous_health:
-            if state not in ("healthy", "initialising"):
+            if state == "healthy_with_warnings":
+                # The endpoint suspension itself already issues its warning.
+                _LOGGER.info("Coordinator health changed: home_id=%s state=%s previous=%s",
+                             self.coordinator.home_id, state, self._previous_health)
+            elif state not in ("healthy", "initialising"):
                 _LOGGER.warning("Coordinator health changed: home_id=%s state=%s previous=%s",
                                 self.coordinator.home_id, state, self._previous_health)
             elif self._previous_health not in (None, "healthy", "initialising"):

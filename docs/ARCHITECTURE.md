@@ -1,6 +1,6 @@
 # Tado X Enhanced — Technical Architecture
 
-**Documented version:** Tado X Enhanced `1.4.0`  
+**Documented version:** Tado X Enhanced `1.4.1`  
 **Implementation source:** `custom_components/tado_x/` in this repository  
 **Integration domain:** `tado_x`  
 **Repository:** https://github.com/rleatherb/ha-tado-x-enhanced  
@@ -32,13 +32,16 @@ All executable integration files reside in `custom_components/tado_x/`.
 | `config_flow.py` | OAuth device authorisation, home selection, reauthentication and options |
 | `__init__.py` | Entry setup/unload, coordinator wiring, schedule validation, global action registration and routing |
 | `api.py` | HTTP requests, authentication/token refresh, API errors, rate-limit observations and Tado endpoints |
-| `coordinator.py` | Per-home data refresh, typed room/device/home data models and optional feature retrieval |
+| `coordinator.py` | Per-home data refresh, typed room/device/home data models and optional feature retrieval, including capability suspension |
+| `coordinator_health.py` | Local refresh/command diagnostics, suspended datasets and health-state precedence |
+| `polling_options.py` | Validated shared polling configuration for options and actions |
+| `api_projection.py`, `rolling_quota.py` | Theoretical and observed API usage estimates |
 | `schedule_profiles.py` | Home-scoped persistent profile manager, Home/Away snapshots, comparison, defaults, restore and polling |
 | `climate.py` | Room thermostat, HVAC mode/action, presets, temperature and override behaviour |
 | `sensor.py` | Home, room, device, weather and air-comfort sensors |
 | `binary_sensor.py` | Room and physical-device binary sensors |
 | `select.py` | Presence, hot-water mode, termination type and room profile controls |
-| `number.py` | Flow-temperature and per-room timer-duration controls |
+| `number.py` | Flow-temperature, supported hot-water setpoint and per-room timer-duration controls |
 | `button.py` | Heating/hot-water actions and room schedule refresh |
 | `switch.py` | Child lock, open-window detection and flow-temperature adaptation |
 | `device_tracker.py` | Mobile-device geofencing entities |
@@ -111,9 +114,9 @@ Optional feature flags control additional data retrieval and entity availability
 - Flow-temperature optimisation
 - Domestic hot water
 
-These are per-home options. Defaults are influenced by the configured Auto-Assist status. Enabling additional datasets may increase API consumption. Mobile Devices and Domestic Hot Water use the main coordinator interval. Weather, Air Comfort, Heating Running Times, Flow Temperature and Holiday Mode use a per-home supplementary multiplier (1×, 2×, 5× or 10× the main interval, default 5×). Supplementary datasets are cached between eligible checks. Holiday Mode retains a separate manager for initial/manual/action reads and scheduled boundary callbacks, but no independent periodic timer. Its independent enable checkbox controls participation in supplementary polling; disabling it does not disable initial, manual, action-triggered or boundary reads. Flow Temperature actions invalidate the cache to read back the changed settings promptly. The `tado_x.set_polling_options` action and the options flow use the same live configuration update path; the action resolves an optional Tado X Home device, defaulting to the only configured home when unambiguous.
+These are per-home options. Defaults are influenced by the configured Auto-Assist status. Enabling additional datasets may increase API consumption. Mobile Devices and Domestic Hot Water use the main coordinator interval. Weather, Air Comfort, Heating Running Times, Flow Temperature and Holiday Mode use a per-home supplementary multiplier (1×, 2×, 5× or 10× the main interval, default 5×). Supplementary datasets are cached between eligible checks. Attempt timing is tracked per home and dataset, separately from successful-data freshness, so ordinary failures do not bypass the 2×, 5× or 10× cadence. At 1×, reads remain eligible on every main update. Heating Running Times maintains a date-aware attempt record and a same-day-only cache; its first check on a new date does not wait for the previous day’s supplementary interval. Holiday Mode retains a separate manager for initial/manual/action reads and scheduled boundary callbacks, but no independent periodic timer. Its independent enable checkbox controls participation in supplementary polling; disabling it does not disable initial, manual, action-triggered or boundary reads. Flow Temperature controls request coordinator refreshes; the auto-adaptation switch also invalidates the supplementary attempt timestamp to enable immediate readback. Configured Flow Temperature and Hot Water flags are distinct from effective polling. A per-coordinator, per-dataset two-response 404 streak applies only to the relevant cold GET endpoints; positive successful-read evidence is retained for the lifetime of the coordinator. A non-404 failure, authentication/rate-limit/cancellation or successful read interrupts the streak. Suspension is kept in Coordinator Health separately from operational errors, prevents routine reads and associated control writes, and is excluded from the ongoing theoretical request projection. Actual option toggles clear suspension, cache and probe state; a generation check discards results issued before the toggle. Reload resets all capability evidence. No additional capability endpoints or timers are used. The `tado_x.set_polling_options` action and the options flow use the same live configuration update path; the action resolves an optional Tado X Home device, defaulting to the only configured home when unambiguous.
 
-Each home also has a **Coordinator Health** diagnostic sensor. It tracks actual fetch attempts, fresh successes, optional failures, command refresh attribution and staleness. Its independent 30-second local watchdog runs while enabled and loaded, with no additional API calls. See [Coordinator Health](ENTITIES.md#coordinator-health) for attributes and troubleshooting.
+Each home also has a **Coordinator Health** diagnostic sensor. It tracks actual fetch attempts, fresh successes, optional failures, suspended datasets, command refresh attribution and staleness. When otherwise healthy, one or more suspended datasets produce `healthy_with_warnings` rather than `healthy`. Active optional failures take precedence; rate limiting, authentication required, stale/error and initialisation retain their existing priority. Fetch outcome and command outcome values are unchanged. The suspension emits its own warning; the health transition into Healthy with warnings is logged at INFO. Its independent 30-second local watchdog runs while enabled and loaded, with no additional API calls. See [Coordinator Health](ENTITIES.md#coordinator-health) for attributes and troubleshooting.
 
 **Schedule polling is separate from main coordinator polling.** The profile manager checks Home and Away configurations at an independently configured interval: 900–86,400 seconds, default 3,600 seconds. Automatic schedule checking defaults on for Auto-Assist configurations and off otherwise, subject to saved options. A full comparison ordinarily requires approximately **two schedule API requests per room**. Manual schedule refresh and profile actions remain available when automatic checking is disabled.
 
@@ -177,7 +180,7 @@ The manager uses Home Assistant's `Store` helper with **storage version 1** and 
 tado_x_schedule_profiles_<home_id>
 ```
 
-The persisted structure contains `profiles`, `home_defaults`, `custom_names` and `last_applied`. Room IDs are keys **within** a home-specific store. Storage migration code from intermediate development builds was intentionally removed; do not introduce speculative migrations without an actual supported upgrade path.
+The persisted structure contains `profiles`, `home_defaults`, `custom_names` and `last_applied`. Room IDs are keys **within** a home-specific store. Do not introduce speculative storage migrations without an actual supported upgrade path.
 
 ### 9.2 Factory fallback schedules
 
@@ -272,7 +275,7 @@ Before accepting a code change:
 
 ## 15. Provenance and validation scope
 
-This document describes the implementation packaged with Tado X Enhanced `1.4.0`, including the integration modules, manifest, action definitions and schedule-profile handling. Source inspection and static validation are distinct from live integration tests. For release-specific changes and test scope, consult [CHANGELOG.md](../CHANGELOG.md).
+This document describes the implementation packaged with Tado X Enhanced `1.4.1`, including the integration modules, manifest, action definitions and schedule-profile handling. Source inspection and static validation are distinct from live integration tests. For release-specific changes and test scope, consult [CHANGELOG.md](../CHANGELOG.md).
 
 Tado X Enhanced is an independently maintained MIT-licensed derivative of Exabird's original integration. Retain the original and subsequent copyright notices in the repository's [LICENSE](../LICENSE).
 

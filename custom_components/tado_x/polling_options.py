@@ -68,14 +68,18 @@ async def apply_polling_changes(hass, entry, coordinator, changes: dict) -> None
                 CONF_ENABLE_FLOW_TEMP, CONF_ENABLE_MOBILE_DEVICES, CONF_ENABLE_HOT_WATER):
         if key in changed:
             setattr(coordinator, key, changed[key])
-            if changed[key]:
+            if key in (CONF_ENABLE_FLOW_TEMP, CONF_ENABLE_HOT_WATER):
+                coordinator.reset_optional_capability_probe({
+                    CONF_ENABLE_FLOW_TEMP: "flow_temp", CONF_ENABLE_HOT_WATER: "hot_water",
+                }[key])
+            elif changed[key]:
                 coordinator.invalidate_supplementary({
                     CONF_ENABLE_WEATHER: "weather", CONF_ENABLE_AIR_COMFORT: "air_comfort",
-                    CONF_ENABLE_RUNNING_TIMES: "running_times", CONF_ENABLE_FLOW_TEMP: "flow_temp",
+                    CONF_ENABLE_RUNNING_TIMES: "running_times",
                 }.get(key, key))
             else:
                 feature = {CONF_ENABLE_WEATHER: "weather", CONF_ENABLE_AIR_COMFORT: "air_comfort",
-                           CONF_ENABLE_RUNNING_TIMES: "running_times", CONF_ENABLE_FLOW_TEMP: "flow_temp"}.get(key)
+                           CONF_ENABLE_RUNNING_TIMES: "running_times"}.get(key)
                 if feature:
                     coordinator._supplementary_cache.pop(feature, None)
                     coordinator.invalidate_supplementary(feature)
@@ -91,6 +95,16 @@ async def apply_polling_changes(hass, entry, coordinator, changes: dict) -> None
                     continue
                 if any(entity.unique_id.endswith(f"_{suffix}") for suffix in entity_keys):
                     desired = None if getattr(coordinator, feature_flag, False) else er.RegistryEntryDisabler.INTEGRATION
+                    if (feature_flag == CONF_ENABLE_HOT_WATER and desired is None
+                            and entity.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+                            and coordinator.data and coordinator.data.dhw_relay_actions_unverified
+                            and entity.unique_id in {
+                                f"{coordinator.home_id}_{key}" for key in (
+                                    "dhw_mode", "boost_hot_water", "disable_hot_water",
+                                    "resume_hot_water_schedule",
+                                )
+                            }):
+                        continue
                     if entity.disabled_by != desired:
                         registry.async_update_entity(entity_id, disabled_by=desired)
 

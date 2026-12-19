@@ -78,18 +78,17 @@ class HolidayModeManager:
     async def refresh(self, *, notify: bool = True, source: str = "manual") -> None:
         """Fetch Holiday Mode directly; source identifies why the read occurred."""
         async with self._lock:
+            # Direct initial/manual/action/boundary reads bypass the interval,
+            # but a failed read must still defer the next routine attempt.
+            self.coordinator.mark_supplementary_attempt("holiday_mode")
             _LOGGER.debug(
                 "Holiday Mode API request: source=%s (home_id=%s)",
                 source, self.coordinator.home_id,
             )
-            try:
-                data = await self.coordinator.api.get_holiday_mode()
-            except Exception:
-                _LOGGER.exception(
-                    "Holiday Mode API request failed: source=%s (home_id=%s)",
-                    source, self.coordinator.home_id,
-                )
-                raise
+            # Periodic failures are reported by the coordinator's
+            # transition-based diagnostic. Propagate direct-read failures to
+            # their existing callers; do not emit a duplicate raw traceback.
+            data = await self.coordinator.api.get_holiday_mode()
             if not isinstance(data, dict) or "enabled" not in data:
                 raise ValueError("Holiday mode API response is incomplete")
             self.data = data

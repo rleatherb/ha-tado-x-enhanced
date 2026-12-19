@@ -33,6 +33,7 @@ Number=isolated_class('Number',[method('number.py','TadoXDhwSetpoint','async_set
 async def setpoint(v): calls.append(('write',v))
 async def refresh(): calls.append(('refresh',))
 n=Number();n.coordinator=SimpleNamespace(enable_hot_water=True,data=SimpleNamespace(dhw_setpoint_min=30,dhw_setpoint_max=65),api=SimpleNamespace(set_domestic_hot_water_temperature=setpoint),async_request_command_refresh=refresh)
+n.coordinator.is_optional_polling_enabled=lambda feature: n.coordinator.enable_hot_water
 asyncio.run(n.async_set_native_value(51.0));assert calls[-2:]==[('write',51),('refresh',)]
 for invalid in (29,66,50.5,float('nan'),float('inf'),True):
     old=len(calls)

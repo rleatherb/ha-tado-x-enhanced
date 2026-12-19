@@ -8,6 +8,23 @@ The project is independently maintained and is derived from the original Tado X 
 
 **[Readme](README.md)** · [Report an issue](https://github.com/rleatherb/ha-tado-x-enhanced/issues) · [Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases)
 
+## [1.4.1] - 2026-12-19
+
+### Fixed
+
+- Ordinary failed supplementary requests respect the configured 2×, 5× or 10× polling cadence, including Heating Running Times when a same-day cache is unavailable. Existing 1× polling and explicit immediate refresh behaviour are retained.
+
+### Changed
+
+- Optional dataset failure diagnostics include safe error categories and HTTP status where available, while retaining exception-type diagnostics and existing authentication and rate-limit handling. Repeated identical failures do not generate repeated transition warnings.
+- Flow Temperature and Hot Water polling is suspended per home after two consecutive HTTP 404 responses from the respective read endpoint before any successful read in the current session. Coordinator Health distinguishes suspended capabilities from operational failures. Saved options and entity identities are retained; affected controls are unavailable and suspended requests are excluded from routine API usage projections. Reload or disable and re-enable the option to retry. Other errors and previously successful capabilities retain normal retry behaviour.
+- Coordinator Health adds **Healthy with warnings** (`healthy_with_warnings`, translated in all five supported languages) when core updates succeed with suspended datasets but no active optional failure. Active failures still take precedence. Existing entity IDs, fetch outcomes and post-command outcomes remain unchanged. Review automations that rely on an exact `healthy` state.
+
+### Validation and compatibility
+
+- Live maintenance checks on two non-OpenTherm homes confirmed normal operation, improved diagnostics, unsupported Flow Temperature suspension, single suspension warning, configuration recovery, independent homes and API accounting. Simulated tests cover unsupported Hot Water, ordinary and exceptional error paths, reload evidence, midnight rollover and health-state precedence. Supported Flow Temperature control and unsupported Hot Water have not been established by the maintainer's live tests.
+- Existing configuration data, action interfaces, unique IDs and schedule-profile storage are retained; no migration is required for this maintenance update.
+
 ## [1.4.0] - 2026-11-20
 
 ### Added

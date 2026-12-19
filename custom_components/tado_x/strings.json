@@ -529,6 +529,7 @@
         "state": {
           "initialising": "Initialising",
           "healthy": "Healthy",
+          "healthy_with_warnings": "Healthy with warnings",
           "degraded": "Degraded",
           "stale": "Stale",
           "error": "Error",

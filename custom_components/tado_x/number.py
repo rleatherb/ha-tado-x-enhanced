@@ -86,12 +86,12 @@ class TadoXDhwSetpoint(CoordinatorEntity[TadoXDataUpdateCoordinator], NumberEnti
     @property
     def available(self) -> bool:
         data = self.coordinator.data
-        return bool(self.coordinator.enable_hot_water and data and data.dhw_setpoint is not None)
+        return bool(self.coordinator.is_optional_polling_enabled("hot_water") and data and data.dhw_setpoint is not None)
 
     async def async_set_native_value(self, value: float) -> None:
         data = self.coordinator.data
         if (
-            not self.coordinator.enable_hot_water
+            not self.coordinator.is_optional_polling_enabled("hot_water")
             or not data
             or data.dhw_setpoint_min is None
             or data.dhw_setpoint_max is None
@@ -161,10 +161,13 @@ class TadoXMaxFlowTemperature(CoordinatorEntity[TadoXDataUpdateCoordinator], Num
     def available(self) -> bool:
         """Return True if entity is available."""
         data = self.coordinator.data
-        return data is not None and data.has_flow_temp_control
+        return bool(self.coordinator.is_optional_polling_enabled("flow_temp")
+                    and data is not None and data.has_flow_temp_control)
 
     async def async_set_native_value(self, value: float) -> None:
         """Set the max flow temperature."""
+        if not self.available:
+            raise HomeAssistantError("Flow Temperature control is unavailable")
         try:
             await self.coordinator.api.set_max_flow_temperature(int(value))
             await self.coordinator.async_request_command_refresh()

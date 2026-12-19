@@ -193,7 +193,7 @@ Use the physical device, not the room climate entity or home device. Only device
 
 - Confirm the target room or home, especially with two homes containing overlapping numeric room IDs.
 - Be aware that schedule writes and profile restores change **live Tado settings**.
-- Monitor API quota sensors; repeated polling or bulk changes consume requests.
+- Monitor API quota sensors; repeated polling or bulk changes consume requests. When checking coordinator state in automations, distinguish `healthy` from `healthy_with_warnings` (core updates succeed but an optional capability is suspended).
 - Test with a noncritical room first and record its current settings.
 
 ### Holiday dates in absolute local time

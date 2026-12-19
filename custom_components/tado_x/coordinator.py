@@ -212,8 +212,14 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
         self.enable_flow_temp = enable_flow_temp
         self.enable_hot_water = enable_hot_water
         self.supplementary_poll_multiplier = supplementary_poll_multiplier
+        self._supplementary_last_attempt: dict[str, float] = {}
         self._supplementary_last_success: dict[str, float] = {}
+        self._running_times_attempt_date: str | None = None
         self._supplementary_cache: dict[str, Any] = {}
+        # Session-local evidence, only for the two specific read endpoints.
+        self._capability_404_streak: dict[str, int] = {}
+        self._capability_success: set[str] = set()
+        self._capability_generation: dict[str, int] = {}
 
         _LOGGER.info(
             "Tado X coordinator initialized with %d second update interval (%s tier)",
@@ -244,47 +250,124 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             calls += 1
         if self.enable_running_times:
             calls += 1
-        if self.enable_hot_water:
+        if self.is_optional_polling_enabled("hot_water"):
             calls += 1
-        if self.enable_flow_temp:
+        if self.is_optional_polling_enabled("flow_temp"):
             calls += 1
         holiday_manager = getattr(self, "holiday_mode_manager", None)
         if holiday_manager is not None and holiday_manager.poll_enabled:
             calls += 1
         return calls
 
+    def is_optional_polling_enabled(self, feature: str) -> bool:
+        """Distinguish the configured preference from effective polling."""
+        return bool(getattr(self, "enable_" + feature, False)
+                    and feature not in self.health.suspended_optional_datasets)
+
+    def reset_optional_capability_probe(self, feature: str) -> None:
+        """Reset suspension on an actual option toggle, never on a command."""
+        if feature not in ("flow_temp", "hot_water"):
+            return
+        self._capability_generation[feature] = self._capability_generation.get(feature, 0) + 1
+        self._capability_404_streak.pop(feature, None)
+        self.health.suspended_optional_datasets.pop(feature, None)
+        self.health.optional_errors.pop(feature, None)
+        self.health.optional_error_details.pop(feature, None)
+        self._supplementary_cache.pop(feature, None)
+        self._supplementary_last_success.pop(feature, None)
+        self.invalidate_supplementary(feature)
+        # Positive evidence remains valid for the lifetime of this coordinator.
+
+    def _capability_attempt_is_current(self, feature: str, generation: int) -> bool:
+        """Ignore results of probes started before an option was changed."""
+        return (self._capability_generation.get(feature, 0) == generation
+                and self.is_optional_polling_enabled(feature))
+
+    def _record_capability_success(self, feature: str, value: Any) -> None:
+        """A successfully processed endpoint response prevents cold suspension."""
+        self._capability_success.add(feature)
+        self._capability_404_streak.pop(feature, None)
+        self.mark_supplementary_success(feature, value)
+
+    def _record_capability_failure(self, feature: str, err: Exception) -> None:
+        """Suspend only after two consecutive cold 404s from the named GET."""
+        if (feature in ("flow_temp", "hot_water")
+                and feature not in self._capability_success
+                and isinstance(err, TadoXApiError)
+                and getattr(err, "status_code", None) == 404
+                and getattr(err, "category", None) == "not_found"):
+            failures = self._capability_404_streak.get(feature, 0) + 1
+            self._capability_404_streak[feature] = failures
+            if failures >= 2:
+                self.health.suspended_optional_datasets[feature] = {
+                    "reason": "endpoint_unavailable", "http_status": 404,
+                }
+                self.health.optional_errors.pop(feature, None)
+                self.health.optional_error_details.pop(feature, None)
+                self._supplementary_cache.pop(feature, None)
+                self._supplementary_last_success.pop(feature, None)
+                label = {"flow_temp": "Flow Temperature", "hot_water": "Hot Water"}[feature]
+                _LOGGER.warning(
+                    "home_id=%s: %s is enabled but appears unavailable on this heating system "
+                    "(HTTP 404). Polling for %s suspended until reload or re-enablement.",
+                    self.home_id, label, label,
+                )
+                return
+        else:
+            self._capability_404_streak.pop(feature, None)
+        self.record_optional_failure(feature, err)
+
     def should_refresh_supplementary(self, feature: str) -> bool:
         """Return whether a supplementary API dataset is due for refresh."""
         if self.supplementary_poll_multiplier == 1:
             return True
         from time import monotonic
-        last = self._supplementary_last_success.get(feature)
+        last = self._supplementary_last_attempt.get(feature)
         return last is None or monotonic() - last >= self._scan_interval * self.supplementary_poll_multiplier - min(1.0, self._scan_interval * 0.02)
+
+    def mark_supplementary_attempt(self, feature: str) -> None:
+        """Start the next polling interval even if this request fails."""
+        from time import monotonic
+        self._supplementary_last_attempt[feature] = monotonic()
 
     def mark_supplementary_success(self, feature: str, value: Any) -> None:
         """Cache successful data for reuse between reduced-frequency polls."""
         from time import monotonic
         self.health.optional_errors.pop(feature, None)
+        self.health.optional_error_details.pop(feature, None)
         self._supplementary_cache[feature] = value
         self._supplementary_last_success[feature] = monotonic()
 
     def record_optional_failure(self, feature: str, err: Exception) -> None:
         """Keep previous optional data and report failures without raw payloads."""
         error_type = type(err).__name__
-        if self.health.optional_errors.get(feature) != error_type:
-            _LOGGER.warning("Optional dataset failed: home_id=%s dataset=%s error=%s",
-                            self.home_id, feature, error_type)
+        # Structured diagnostic fields are assigned by the API client; never
+        # include exception messages, URLs, or server response bodies here.
+        if isinstance(err, TadoXApiError):
+            category = getattr(err, "category", "api_error")
+            status = getattr(err, "status_code", None)
+        else:
+            # Parsing/processing errors need investigation; they do not
+            # establish that the endpoint or capability is unsupported.
+            category = "processing_error"
+            status = None
+        details = {"category": category, "http_status": status}
+        if (self.health.optional_errors.get(feature) != error_type
+                or self.health.optional_error_details.get(feature) != details):
+            _LOGGER.warning("Optional dataset failed: home_id=%s dataset=%s error=%s category=%s http_status=%s",
+                            self.home_id, feature, error_type, details["category"], details["http_status"])
         self.health.optional_errors[feature] = error_type
+        self.health.optional_error_details[feature] = details
 
     def update_supplementary_settings(self, multiplier: int) -> None:
         """Apply a new multiplier, resetting due timestamps when it changes."""
         if self.supplementary_poll_multiplier != multiplier:
-            self._supplementary_last_success.clear()
+            self._supplementary_last_attempt.clear()
         self.supplementary_poll_multiplier = multiplier
 
     def invalidate_supplementary(self, feature: str) -> None:
         """Ensure the next coordinator refresh fetches a changed setting."""
-        self._supplementary_last_success.pop(feature, None)
+        self._supplementary_last_attempt.pop(feature, None)
 
     def get_room_control_defaults(self, room_id: int) -> TadoXRoomControlDefaults:
         """Return per-room control defaults, creating them if missing."""
@@ -329,6 +412,7 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                        if feature == "holiday_mode" else getattr(self, "enable_" + feature, True))
             if not enabled:
                 self.health.optional_errors.pop(feature, None)
+                self.health.optional_error_details.pop(feature, None)
         self.health.begin()
         command_was_pending = self.health.command_pending
         _LOGGER.debug("Coordinator refresh started: home_id=%s", self.home_id)
@@ -381,44 +465,54 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             dhw_setpoint_max = None
             dhw_boost_ends = None
             dhw_next_schedule_change = None
-            if self.enable_hot_water:
+            dhw_generation = self._capability_generation.get("hot_water", 0)
+            if self.is_optional_polling_enabled("hot_water"):
                 try:
+                    _LOGGER.debug("Main optional API request: hot_water (home_id=%s)", self.home_id)
                     dhw_state_response = await self.api.get_domestic_hot_water_state()
-                    dhw_state = dhw_state_response.get("state")
-                    constraints = dhw_state_response.get("setpointConstraints")
-                    if isinstance(constraints, dict):
-                        raw_values = (
-                            dhw_state_response.get("setpoint"),
-                            constraints.get("min"),
-                            constraints.get("max"),
-                        )
-                        if all(
-                            isinstance(value, (int, float))
-                            and not isinstance(value, bool)
-                            and math.isfinite(value)
-                            for value in raw_values
-                        ):
-                            current, minimum, maximum = map(float, raw_values)
-                            if minimum <= current <= maximum:
-                                dhw_setpoint = current
-                                dhw_setpoint_min = minimum
-                                dhw_setpoint_max = maximum
-                    if dhw_state == "BOOST":
-                        dhw_boost_ends = dhw_state_response.get("nextStateChange")
-                    elif dhw_state in ("SCHEDULE_ON", "SCHEDULE_OFF"):
-                        dhw_next_schedule_change = dhw_state_response.get("nextStateChange")
-                    self.mark_supplementary_success("hot_water", (dhw_state, dhw_boost_ends, dhw_next_schedule_change, dhw_setpoint, dhw_setpoint_min, dhw_setpoint_max))
-                except (TadoXAuthError, TadoXRateLimitError):
+                    if self._capability_attempt_is_current("hot_water", dhw_generation):
+                        dhw_state = dhw_state_response.get("state")
+                        constraints = dhw_state_response.get("setpointConstraints")
+                        if isinstance(constraints, dict):
+                            raw_values = (
+                                dhw_state_response.get("setpoint"),
+                                constraints.get("min"),
+                                constraints.get("max"),
+                            )
+                            if all(
+                                isinstance(value, (int, float))
+                                and not isinstance(value, bool)
+                                and math.isfinite(value)
+                                for value in raw_values
+                            ):
+                                current, minimum, maximum = map(float, raw_values)
+                                if minimum <= current <= maximum:
+                                    dhw_setpoint = current
+                                    dhw_setpoint_min = minimum
+                                    dhw_setpoint_max = maximum
+                        if dhw_state == "BOOST":
+                            dhw_boost_ends = dhw_state_response.get("nextStateChange")
+                        elif dhw_state in ("SCHEDULE_ON", "SCHEDULE_OFF"):
+                            dhw_next_schedule_change = dhw_state_response.get("nextStateChange")
+                        self._record_capability_success("hot_water", (
+                            dhw_state, dhw_boost_ends, dhw_next_schedule_change,
+                            dhw_setpoint, dhw_setpoint_min, dhw_setpoint_max,
+                        ))
+                except (asyncio.CancelledError, TadoXAuthError, TadoXRateLimitError):
+                    if self._capability_attempt_is_current("hot_water", dhw_generation):
+                        self._capability_404_streak.pop("hot_water", None)
                     raise
                 except Exception as err:
-                    self.record_optional_failure("hot_water", err)
-                    dhw_state, dhw_boost_ends, dhw_next_schedule_change, dhw_setpoint, dhw_setpoint_min, dhw_setpoint_max = self._supplementary_cache.get("hot_water", (None, None, None, None, None, None))
+                    if self._capability_attempt_is_current("hot_water", dhw_generation):
+                        self._record_capability_failure("hot_water", err)
+                dhw_state, dhw_boost_ends, dhw_next_schedule_change, dhw_setpoint, dhw_setpoint_min, dhw_setpoint_max = self._supplementary_cache.get("hot_water", (None, None, None, None, None, None))
 
             # Get weather data (optional)
             weather = None
             if self.enable_weather and not self.should_refresh_supplementary("weather"):
                 weather = self._supplementary_cache.get("weather")
             elif self.enable_weather:
+                self.mark_supplementary_attempt("weather")
                 _LOGGER.debug("Supplementary API request: weather (home_id=%s)", self.home_id)
                 try:
                     weather_data = await self.api.get_weather()
@@ -672,8 +766,13 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             if self.enable_running_times:
                 today = date.today().isoformat()
                 cached = self._supplementary_cache.get("running_times")
-                if (self.should_refresh_supplementary("running_times")
-                        or not cached or cached[0] != today):
+                # Make one first attempt for each new date, even if the
+                # previous day's poll was recent. Failed attempts on that
+                # date respect the usual interval, even without a cache.
+                if (self._running_times_attempt_date != today
+                        or self.should_refresh_supplementary("running_times")):
+                    self._running_times_attempt_date = today
+                    self.mark_supplementary_attempt("running_times")
                     try:
                         _LOGGER.debug("Supplementary API request: running_times (home_id=%s)", self.home_id)
                         running_times_data = await self.api.get_running_times(today, today)
@@ -688,7 +787,7 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                         self.record_optional_failure("running_times", err)
                         running_times_data = cached[1] if cached and cached[0] == today else {}
                 else:
-                    running_times_data = cached[1]
+                    running_times_data = cached[1] if cached and cached[0] == today else {}
                 data.running_times = running_times_data
                 for rt_entry in running_times_data.get("runningTimes", []):
                     for zone_data in rt_entry.get("zones", []):
@@ -699,6 +798,7 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             # Fetch air comfort, preserving the last successful snapshot.
             if self.enable_air_comfort:
                 if self.should_refresh_supplementary("air_comfort"):
+                    self.mark_supplementary_attempt("air_comfort")
                     try:
                         _LOGGER.debug("Supplementary API request: air_comfort (home_id=%s)", self.home_id)
                         air_comfort_data = await self.api.get_air_comfort()
@@ -719,21 +819,26 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                 data.air_comfort = dict(self._supplementary_cache.get("air_comfort", {}))
 
             # Flow-temperature configuration is cached between supplementary polls.
-            if self.enable_flow_temp:
-                flow_data = self._supplementary_cache.get("flow_temp")
+            flow_generation = self._capability_generation.get("flow_temp", 0)
+            if self.is_optional_polling_enabled("flow_temp"):
                 if self.should_refresh_supplementary("flow_temp"):
+                    self.mark_supplementary_attempt("flow_temp")
                     try:
                         _LOGGER.debug("Supplementary API request: flow_temp (home_id=%s)", self.home_id)
                         flow_data = await self.api.get_flow_temperature_optimization()
-                        for key in ("maxFlowTemperatureConstraints", "autoAdaptation"):
-                            if not isinstance(flow_data.get(key) or {}, dict):
-                                raise TadoXApiError("Unexpected flow temperature response structure")
-                        self.mark_supplementary_success("flow_temp", flow_data)
-                    except (TadoXAuthError, TadoXRateLimitError):
+                        if self._capability_attempt_is_current("flow_temp", flow_generation):
+                            for key in ("maxFlowTemperatureConstraints", "autoAdaptation"):
+                                if not isinstance(flow_data.get(key) or {}, dict):
+                                    raise TadoXApiError("Unexpected flow temperature response structure", category="invalid_response")
+                            self._record_capability_success("flow_temp", flow_data)
+                    except (asyncio.CancelledError, TadoXAuthError, TadoXRateLimitError):
+                        if self._capability_attempt_is_current("flow_temp", flow_generation):
+                            self._capability_404_streak.pop("flow_temp", None)
                         raise
                     except Exception as err:
-                        self.record_optional_failure("flow_temp", err)
-                        flow_data = self._supplementary_cache.get("flow_temp")
+                        if self._capability_attempt_is_current("flow_temp", flow_generation):
+                            self._record_capability_failure("flow_temp", err)
+                flow_data = self._supplementary_cache.get("flow_temp")
                 if flow_data:
                     data.has_flow_temp_control = True
                     data.max_flow_temperature = flow_data.get("maxFlowTemperature")
@@ -749,6 +854,7 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             holiday_manager = getattr(self, "holiday_mode_manager", None)
             if holiday_manager is not None and holiday_manager.poll_enabled:
                 if self.should_refresh_supplementary("holiday_mode"):
+                    self.mark_supplementary_attempt("holiday_mode")
                     try:
                         _LOGGER.debug("Supplementary API request: holiday_mode (home_id=%s)", self.home_id)
                         await holiday_manager.refresh(notify=False, source="periodic")
@@ -757,6 +863,19 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                         raise
                     except Exception as err:
                         self.record_optional_failure("holiday_mode", err)
+
+            # A later awaited request may have allowed a configuration change
+            # after we processed either water dataset. Do not republish an
+            # obsolete snapshot following an option reset.
+            if not self._capability_attempt_is_current("hot_water", dhw_generation):
+                data.dhw_state = data.dhw_boost_ends = data.dhw_next_schedule_change = None
+                data.dhw_setpoint = data.dhw_setpoint_min = data.dhw_setpoint_max = None
+                data.dhw_relay_actions_unverified = False
+            if not self._capability_attempt_is_current("flow_temp", flow_generation):
+                data.has_flow_temp_control = False
+                data.max_flow_temperature = data.flow_temp_min = data.flow_temp_max = None
+                data.flow_temp_auto_adaptation = False
+                data.flow_temp_auto_value = None
 
             # Populate API stats (prefer real values from headers when available)
             data.api_calls_today = self.api.api_calls_today
