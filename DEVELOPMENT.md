@@ -7,6 +7,52 @@
 **Development branch:** `develop`  
 **Updated:** 19 December 2026
 
+## v1.4.1 publication and DEV-007 completion — 19 December 2026
+
+Version **1.4.1** was published at 14:42 GMT on 19 December 2026 as the latest stable release: [release notes and source archives](https://github.com/rleatherb/ha-tado-x-enhanced/releases/tag/v1.4.1). The tag `v1.4.1`, `main` and `develop` were independently verified to resolve to the same commit, `4785ed670e18323f1df827f21941e63a3e4b6eea`, with zero differing files. All 61 Git-tracked release files had been verified against the exact approved publication-ready RC1 before publication. The archived RC1 has SHA-256 `26511307620bbfa6e14a440609611d5c5abae4b39024a991862b33a9aa179b8e`. Its contents are the published baseline; preserve that archive and the release tag unchanged.
+
+DEV-007 is complete for the agreed maintenance-release scope. This entry supersedes earlier pre-publication and outstanding-test statements below where later evidence is recorded; the earlier development history remains intact.
+
+| Work package | Published outcome |
+|---|---|
+| DEV-007.1 | Failed supplementary requests respect configured retry cadence; same-day Heating Running Times handling corrected. |
+| DEV-007.2 | Safe optional failure classification and HTTP-status diagnostics; existing authentication and rate-limit handling retained. |
+| DEV-007.3 | Endpoint-specific cold-start Flow Temperature and Hot Water suspension after two consecutive qualifying HTTP 404 results, scoped per home and retried on reload or re-enablement. |
+| DEV-007.4 | Suspended-capability attributes, availability/write guards, theoretical API estimate correction and preservation of preferences and entity identities. |
+| DEV-007C | Distinct Healthy with warnings state (`healthy_with_warnings`) with existing higher-priority states and translated labels retained. |
+
+Validation and approval: the publication-ready RC1 passed 17 standalone regression scripts, 12 explicitly invoked test functions, syntax and format checks (36 Python, eight JSON and services YAML), archive integrity and the mandatory public-documentation consistency review (31 actions, 61 internal links/anchors and 37 examples). The maintainer reported A.1–A.14, B.1–B.8 and RC.1–RC.7 PASS for the applicable maintenance and final-candidate checks, including the final reload/recovery checks. B.9 had not been tested on DEV-007B itself; reload was subsequently verified on the exact final candidate. Active Holiday Mode was not exercised directly during A.14. Midnight rollover has simulated coverage; A.15 live rollover and A.16 extended operation were not reported as tested at the release gate. B.10 (unsupported Hot Water) was not applicable. The maintainer approved publication with the remaining limitations. No new Home Assistant or live Tado API testing is claimed by this housekeeping entry.
+
+The remaining hardware-dependent limitations are retained: supported Flow Temperature operation, unsupported Hot Water suspension/recovery, OpenTherm relay-control default disablement, live mobile-device monitoring and physical battery depletion. OpenTherm setpoint operation had been reported working externally. Exceptional API failure paths have simulated rather than deliberately induced live coverage. These are limitations of validation, not evidence of unresolved defects in all such configurations.
+
+## DEV-008 — Post-v1.4.1 development and maintenance (19 December 2026)
+
+The initial working baseline is the exact published v1.4.1 source plus this development-record-only update. The published archive remains unchanged. The new development ZIP differs from the publication-ready archive only in this file. After the maintainer adopts and commits this record on `develop`, that branch may be one documentation-only commit ahead of `main`; verify its actual tip before further development. No functional change, version increment, target release version or release date has been agreed.
+
+### Initial conditional work programme
+
+These provisional items carry forward the unfinished investigations and evidence-dependent implementation possibilities from DEV-007. They are permitted subjects for investigation, not commitments to implement them now. Reassess scope when collaborating users provide useful, reproducible evidence and agree to test any hardware-specific changes.
+
+| Work package | Proposed scope | Conditions for progression |
+|---|---|---|
+| DEV-008.1 | Continue investigation of [Enhanced issue #16](https://github.com/rleatherb/ha-tado-x-enhanced/issues/16): stale temperatures, heating demand and `hvac_action` after commands. | Await reproducible recurrence on the current version, actual polling/Auto-Assist settings, timestamps, pre-reload Coordinator Health attributes/logs, affected rooms and comparison with Tado app. Correct code only if evidence identifies a defect; retain existing coordinator diagnostics and avoid indiscriminate refresh/reload requests. |
+| DEV-008.2 | Review further capability-aware optional polling where justified, particularly mobile devices. This is a provisional enhancement, independent of any closed issue. | Progress only if collaborating users provide reproducible evidence of an unsupported capability or unnecessary/error-producing polling, relevant hardware/configuration and endpoint-specific response evidence. A valid empty mobile-device list is not an error or proof of unsupported capability; keep future discovery possible. Only extend suspension to another dataset if the evidence supports safe classification, recovery and per-home API accounting. Require appropriate live validation before accepting changes. |
+| DEV-008.3 | Investigate [upstream issue #101](https://github.com/exabird/ha-tado-x/issues/101): Heat Pump Optimizer X (CK04) read-only power consumption and, optionally, operating mode. | Await a willing collaborator with compatible hardware and redacted response evidence. Establish whether the measurements are in an existing `roomsAndDevices` response or a separate Care & Protect endpoint; verify field semantics, units, availability and home/device association. Prefer reuse of existing polling. If a distinct endpoint is needed, assess capability and quota costs before design. A verified instantaneous power value in watts could be exposed as a Home Assistant power sensor with measurement state class; operating-mode sensor only if supported and meaningful. No inferred API fields/endpoints, speculative sensors, temporary diagnostics in a final release, or unverified hardware claims. Require collaborator live validation before acceptance. |
+| DEV-008.4 | Conditional validation of outstanding hardware/device scenarios from v1.4.0/v1.4.1. | Seek cooperating users for supported Flow Temperature, unsupported Hot Water, OpenTherm default relay disablement and mobile tracking; retain accepted limitations if unavailable. Do not deliberately exhaust batteries or disrupt working systems merely to exercise a failure path. Additional fixes require actual evidence and design agreement. |
+
+### Issue and contributor status at handover
+
+GitHub was checked on 19 December 2026. Issue #16 is open: the later reporter corrected their own polling/configuration settings and reported recovery; the original reporter's root cause remains unconfirmed. [Issue #19](https://github.com/rleatherb/ha-tado-x-enhanced/issues/19) was closed as Completed by the maintainer on 19 December 2026 at 14:54 GMT, after publication of v1.4.1. The release addresses the likely explanation for the reported warnings, and the unsupported Flow Temperature scenario was reproduced and successfully tested locally. No further reporter feedback or independent confirmation of the original cause or resolution was received. The issue is no longer active or a basis for DEV-008.2. If a recurrence is reported on v1.4.1 or later, review the new evidence and reopen the issue if appropriate. Issue #18 was closed by the maintainer on 19 December because the reported countdown behaviour matches the Tado app's manual-control settings and the existing `set_climate_timer` action can specify the termination mode; no code change is warranted on the available evidence. Upstream issue #101 is open; the maintainer asked for redacted API response evidence and an Enhanced test collaborator on 19 December; no reply was present at handover.
+
+### Working and acceptance principles
+
+- Begin from the complete development ZIP and verify its relationship to GitHub. Keep the source archive, release tag and public release documents unchanged until a separately approved future release requires updates.
+- Screen fresh reports for configuration or expected behaviour before developing fixes. Ask for minimal redacted logs/response fields; exclude tokens, credentials, serials and private identifiers. Use on-demand read-only diagnostics only if needed and agree their scope.
+- Preserve all supported functions and interfaces, multi-home isolation, existing identities, home-scoped schedules and API quotas. Keep provisional hardware-specific work outside release scope until evidence and a practical validation route exist.
+- Record decisions, evidence, changes and limitations in this file; distinguish simulation/static validation from actual Home Assistant/Tado testing. No version or further release is assumed.
+- Any substantive future release requires agreement on scope, full documentation audit, static and regression checks, appropriate live testing, exact publication-ready package approval and verification of the published tag and synchronised branches.
+
+
 ## DEV-007 — Post-v1.4.0 development and maintenance (20 November 2026)
 
 - Version 1.4.0 was published on 20 November 2026, as confirmed by the maintainer. DEV-006 is complete. The historical pre-publication statement in the release record below is superseded by this entry; the approved release tag remains unchanged.
