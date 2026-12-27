@@ -88,6 +88,19 @@
               "enable_schedule_polling": "Periodically check for changes to room schedules made outside Home Assistant. Uses additional API requests at the schedule-checking interval configured below.",
               "schedule_poll_interval": "Independent schedule-profile checking interval (900–86400 seconds; default 3600)."
             }
+          },
+          "heat_pump": {
+            "name": "Heat pump monitoring",
+            "data": {
+              "enable_heat_pump": "Enable monitoring",
+              "heat_pump_multiplier": "Activity and power multiplier",
+              "heat_pump_details_multiplier": "Heat pump details multiplier"
+            },
+            "data_description": {
+              "enable_heat_pump": "One request per state poll and one per details poll. Supported COP adds four daily requests. Check your quota.",
+              "heat_pump_multiplier": "Relative to the main interval. Additional requests use the interval saved when this form opened.",
+              "heat_pump_details_multiplier": "Relative to the main interval. Additional requests use the interval saved when this form opened."
+            }
           }
         }
       }
@@ -379,9 +392,9 @@
       "name": "Set polling options",
       "description": "Change polling settings for one Tado X home without restarting. Unspecified settings are unchanged.",
       "fields": {
-        "home_id": {
-          "name": "Tado home ID",
-          "description": "Required ID of the Tado home to configure."
+        "device_id": {
+          "name": "Tado X Home device",
+          "description": "Select the Home device when several homes are configured."
         },
         "scan_interval": {
           "name": "Main update interval",
@@ -426,6 +439,18 @@
         "enable_hot_water": {
           "name": "Hot Water",
           "description": "Enable or disable hot water"
+        },
+        "enable_heat_pump": {
+          "name": "Heat pump monitoring",
+          "description": "One request per state poll and one per details poll. Supported COP adds four daily requests. Check your quota."
+        },
+        "heat_pump_multiplier": {
+          "name": "Activity and power multiplier",
+          "description": "1×, 2×, 5×, 10×"
+        },
+        "heat_pump_details_multiplier": {
+          "name": "Heat pump details multiplier",
+          "description": "1×, 2×, 5×, 10×"
         }
       }
     },
@@ -569,6 +594,16 @@
       "device_temperature": {
         "name": "Device Temperature"
       },
+      "control_mode": {
+        "name": "Control Mode",
+        "state": {
+          "gas_boiler": "Gas boiler",
+          "underfloor_heating": "Underfloor heating",
+          "heat_pump": "Heat pump",
+          "continuous_on_request": "Continuously on during heat demand",
+          "other": "Other"
+        }
+      },
       "temperature_offset": {
         "name": "Temperature Offset"
       },
@@ -682,6 +717,62 @@
       },
       "room_id": {
         "name": "Tado Room ID"
+      },
+      "heat_pump_power": {
+        "name": "Heat Pump Power Consumption"
+      },
+      "heat_pump_mode": {
+        "name": "Heat Pump Activity",
+        "state": {
+          "idle": "Idle",
+          "heating": "Room Heating",
+          "cooling": "Cooling",
+          "hot_water": "Hot Water"
+        }
+      },
+      "hp_water_temperature": {
+        "name": "Hot Water Temperature"
+      },
+      "hp_water_schedule": {
+        "name": "Hot Water Scheduled Temperature"
+      },
+      "hp_water_next_temperature": {
+        "name": "Hot Water Next Scheduled Temperature"
+      },
+      "hp_water_next_change": {
+        "name": "Hot Water Next Schedule Change"
+      },
+      "hp_water_activity": {
+        "name": "Hot Water Heating Activity"
+      },
+      "hp_heating_activity": {
+        "name": "Room Heating Activity"
+      },
+      "hp_heating_schedule": {
+        "name": "Heating Scheduled Temperature"
+      },
+      "hp_controller_setting": {
+        "name": "Heating Controller Setting"
+      },
+      "hp_space_mode": {
+        "name": "Space Operation Mode",
+        "state": {
+          "heating": "Heating",
+          "cooling": "Cooling",
+          "off": "Off",
+          "heating_and_cooling": "Heating and cooling",
+          "none": "None",
+          "other": "Other"
+        }
+      },
+      "hp_feedback": {
+        "name": "Room Feedback Mode"
+      },
+      "hp_heating_cop": {
+        "name": "Room Heating COP"
+      },
+      "hp_water_cop": {
+        "name": "Hot Water COP"
       }
     },
     "binary_sensor": {
@@ -699,6 +790,24 @@
       },
       "battery_low": {
         "name": "Battery Low"
+      },
+      "hp_boost": {
+        "name": "Hot Water Boost Active"
+      },
+      "hp_loaded": {
+        "name": "Hot Water Tank Fully Loaded"
+      },
+      "hp_manual_off": {
+        "name": "Hot Water Manual Off"
+      },
+      "hp_standby": {
+        "name": "Heating Standby Active"
+      },
+      "hp_overlay": {
+        "name": "Heating Overlay Active"
+      },
+      "hp_load_shift": {
+        "name": "Heating Load Shifting Active"
       }
     },
     "switch": {

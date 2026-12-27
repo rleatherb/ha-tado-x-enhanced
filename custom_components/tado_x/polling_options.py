@@ -5,6 +5,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
+    CONF_ENABLE_HEAT_PUMP, CONF_HEAT_PUMP_MULTIPLIER, CONF_HEAT_PUMP_DETAILS_MULTIPLIER,
     CONF_ENABLE_HOLIDAY_POLLING, CONF_ENABLE_SCHEDULE_POLLING,
     CONF_SCHEDULE_POLL_INTERVAL, CONF_SCAN_INTERVAL,
     CONF_SUPPLEMENTARY_POLL_MULTIPLIER, SUPPLEMENTARY_POLL_MULTIPLIERS,
@@ -14,11 +15,12 @@ from .const import (
 )
 
 BOOL_KEYS = (
+    CONF_ENABLE_HEAT_PUMP,
     CONF_ENABLE_SCHEDULE_POLLING, CONF_ENABLE_HOLIDAY_POLLING,
     CONF_ENABLE_WEATHER, CONF_ENABLE_AIR_COMFORT, CONF_ENABLE_RUNNING_TIMES,
     CONF_ENABLE_FLOW_TEMP, CONF_ENABLE_MOBILE_DEVICES, CONF_ENABLE_HOT_WATER,
 )
-POLLING_KEYS = (CONF_SCAN_INTERVAL, CONF_SCHEDULE_POLL_INTERVAL,
+POLLING_KEYS = (CONF_HEAT_PUMP_DETAILS_MULTIPLIER, CONF_HEAT_PUMP_MULTIPLIER, CONF_SCAN_INTERVAL, CONF_SCHEDULE_POLL_INTERVAL,
                 CONF_SUPPLEMENTARY_POLL_MULTIPLIER, *BOOL_KEYS)
 
 
@@ -37,8 +39,8 @@ def validate_polling_changes(changes: dict) -> dict:
             raise HomeAssistantError("scan_interval must be 30–3600 seconds")
         elif key == CONF_SCHEDULE_POLL_INTERVAL and not 900 <= value <= 86400:
             raise HomeAssistantError("schedule_poll_interval must be 900–86400 seconds")
-        elif key == CONF_SUPPLEMENTARY_POLL_MULTIPLIER and value not in SUPPLEMENTARY_POLL_MULTIPLIERS:
-            raise HomeAssistantError("supplementary_poll_multiplier must be 1, 2, 5 or 10")
+        elif key in (CONF_SUPPLEMENTARY_POLL_MULTIPLIER, CONF_HEAT_PUMP_MULTIPLIER, CONF_HEAT_PUMP_DETAILS_MULTIPLIER) and value not in SUPPLEMENTARY_POLL_MULTIPLIERS:
+            raise HomeAssistantError(f"{key} must be 1, 2, 5 or 10")
     return changes
 
 
@@ -46,11 +48,28 @@ async def apply_polling_changes(hass, entry, coordinator, changes: dict) -> None
     """Persist and apply a complete validated patch, without needless API calls."""
     validate_polling_changes(changes)
     changed = {key: value for key, value in changes.items() if entry.data.get(key) != value}
+    if (changed.get(CONF_ENABLE_HEAT_PUMP) or CONF_HEAT_PUMP_MULTIPLIER in changed or CONF_HEAT_PUMP_DETAILS_MULTIPLIER in changed) and not (
+        coordinator and coordinator.data and coordinator.data.heat_pump_serial
+    ):
+        raise HomeAssistantError("Heat pump monitoring requires exactly one identified CK04")
     if not changed:
         return
     hass.config_entries.async_update_entry(entry, data={**entry.data, **changed})
     if coordinator is None:
         return
+    if CONF_ENABLE_HEAT_PUMP in changed:
+        coordinator.enable_heat_pump = changed[CONF_ENABLE_HEAT_PUMP]
+        coordinator.reset_optional_capability_probe("heat_pump")
+        coordinator.data.heat_pump_power = coordinator.data.heat_pump_mode = None
+        coordinator.data.heat_pump_observed = None
+        coordinator.reset_optional_capability_probe("heat_pump_details")
+        coordinator.data.pump_details = coordinator.data.pump_details_at = None
+    if CONF_HEAT_PUMP_DETAILS_MULTIPLIER in changed:
+        coordinator.heat_pump_details_multiplier = changed[CONF_HEAT_PUMP_DETAILS_MULTIPLIER]
+        coordinator.invalidate_supplementary("heat_pump_details")
+    if CONF_HEAT_PUMP_MULTIPLIER in changed:
+        coordinator.heat_pump_multiplier = changed[CONF_HEAT_PUMP_MULTIPLIER]
+        coordinator.invalidate_supplementary("heat_pump")
     if CONF_SCAN_INTERVAL in changed:
         coordinator.update_scan_interval(changed[CONF_SCAN_INTERVAL])
     if CONF_SUPPLEMENTARY_POLL_MULTIPLIER in changed:

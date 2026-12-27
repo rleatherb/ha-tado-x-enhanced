@@ -69,6 +69,7 @@ The integration is built around `custom_components/tado_x/`. Relevant modules in
 | `config_flow.py` | Configuration and options flows |
 | `climate.py` | Room climate entities |
 | `sensor.py`, `binary_sensor.py`, `select.py`, `button.py` | Home Assistant entities |
+| `heat_pump.py`, `pump_entity.py`, `pump_efficiency.py` | CK04 monitoring, entity availability and COP scheduling |
 | `schedule_profiles.py` | Named room schedules and home-wide defaults |
 | `services.yaml` | Action definitions and input selectors |
 | `strings.json`, `translations/` | Localised user-facing text |
@@ -80,6 +81,7 @@ When applicable, test the following:
 - **Climate control:** manual overrides, timer termination, and return to scheduled control.
 - **Hot water:** scheduled operation, Off, Away settings, and boosts.
 - **Entities:** unique IDs, names, availability, restored entity IDs, and device association.
+- **Heat pumps:** Check homes with and without CK04, standby, schedule transitions, polling costs and device isolation. Distinguish simulated responses from hardware observations.
 - **API usage:** polling frequency, quota reporting, authentication failures, rate limits, transient network failures, and home-scoped suspension of apparently unavailable capabilities. Check that suspended datasets do not mask active failures and that Coordinator Health distinguishes Healthy from Healthy with warnings.
 - **Compatibility:** existing Home Assistant installations and unchanged public action names.
 

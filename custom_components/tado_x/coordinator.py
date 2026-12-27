@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .heat_pump import Details, parse_details
 from .coordinator_health import CoordinatorHealth
 from .api import TadoXApi, TadoXApiError, TadoXAuthError, TadoXRateLimitError
 from .const import (
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+_SWITCH_REFRESH_DELAY = 5.0
 
 
 @dataclass
@@ -45,6 +47,13 @@ class TadoXDevice:
     supports_identify: bool = False
     room_id: int | None = None
     room_name: str | None = None
+    control_mode: str | None = None
+    therm_interface_type: str | None = None
+
+
+def _device_code(value: Any) -> str | None:
+    """Accept nonempty API codes without inferring settings from the model."""
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 @dataclass
@@ -157,6 +166,13 @@ class TadoXData:
     dhw_relay_actions_unverified: bool = False
     dhw_boost_ends: str | None = None
     dhw_next_schedule_change: str | None = None
+    pump_details: Details | None = None
+    pump_details_at: float | None = None
+    heat_pump_serial: str | None = None
+    heat_pump_count: int = 0
+    heat_pump_power: float | None = None
+    heat_pump_mode: str | None = None
+    heat_pump_observed: float | None = None
 
 
 class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
@@ -177,6 +193,9 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
         enable_flow_temp: bool = True,
         enable_hot_water: bool = True,
         supplementary_poll_multiplier: int = DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER,
+        enable_heat_pump: bool = False,
+        heat_pump_multiplier: int = 1,
+        heat_pump_details_multiplier: int = 5,
     ) -> None:
         """Initialize the coordinator."""
         # Determine scan interval based on subscription tier if not explicitly set
@@ -193,6 +212,9 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             update_interval=timedelta(seconds=scan_interval),
         )
         self.health = CoordinatorHealth()
+        self._switch_timer: asyncio.TimerHandle | None = None
+        self._switch_flow_pending = False
+        self._switch_refresh_closed = False
         self.api = api
         self.api._get_room_control_defaults = self.get_room_control_defaults
         self.parent_device_ids: dict[tuple[str, str], str] = {}
@@ -211,12 +233,18 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
         self.enable_running_times = enable_running_times
         self.enable_flow_temp = enable_flow_temp
         self.enable_hot_water = enable_hot_water
+        self.enable_heat_pump = enable_heat_pump
+        self.heat_pump_details_multiplier = heat_pump_details_multiplier
+        self.pump_cop = {}
+        self.pump_cop_at = None
+        self.heat_pump_multiplier = heat_pump_multiplier
+        self._pump_serial: str | None = None
         self.supplementary_poll_multiplier = supplementary_poll_multiplier
         self._supplementary_last_attempt: dict[str, float] = {}
         self._supplementary_last_success: dict[str, float] = {}
         self._running_times_attempt_date: str | None = None
         self._supplementary_cache: dict[str, Any] = {}
-        # Session-local evidence, only for the two specific read endpoints.
+        # Session-local evidence, only for the specific read endpoints.
         self._capability_404_streak: dict[str, int] = {}
         self._capability_success: set[str] = set()
         self._capability_generation: dict[str, int] = {}
@@ -257,16 +285,25 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
         holiday_manager = getattr(self, "holiday_mode_manager", None)
         if holiday_manager is not None and holiday_manager.poll_enabled:
             calls += 1
+        if self.is_optional_polling_enabled("heat_pump"):
+            calls += 1
+        if self.is_optional_polling_enabled("heat_pump_details"):
+            calls += 1
         return calls
 
     def is_optional_polling_enabled(self, feature: str) -> bool:
         """Distinguish the configured preference from effective polling."""
+        if feature == "heat_pump_details":
+            return bool(getattr(self, "enable_heat_pump", False) and self._pump_serial
+                        and feature not in self.health.suspended_optional_datasets)
+        if feature == "heat_pump" and not getattr(self, "_pump_serial", None):
+            return False
         return bool(getattr(self, "enable_" + feature, False)
                     and feature not in self.health.suspended_optional_datasets)
 
     def reset_optional_capability_probe(self, feature: str) -> None:
         """Reset suspension on an actual option toggle, never on a command."""
-        if feature not in ("flow_temp", "hot_water"):
+        if feature not in ("flow_temp", "hot_water", "heat_pump", "heat_pump_details"):
             return
         self._capability_generation[feature] = self._capability_generation.get(feature, 0) + 1
         self._capability_404_streak.pop(feature, None)
@@ -291,7 +328,7 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
 
     def _record_capability_failure(self, feature: str, err: Exception) -> None:
         """Suspend only after two consecutive cold 404s from the named GET."""
-        if (feature in ("flow_temp", "hot_water")
+        if (feature in ("flow_temp", "hot_water", "heat_pump", "heat_pump_details")
                 and feature not in self._capability_success
                 and isinstance(err, TadoXApiError)
                 and getattr(err, "status_code", None) == 404
@@ -306,7 +343,8 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                 self.health.optional_error_details.pop(feature, None)
                 self._supplementary_cache.pop(feature, None)
                 self._supplementary_last_success.pop(feature, None)
-                label = {"flow_temp": "Flow Temperature", "hot_water": "Hot Water"}[feature]
+                label = {"flow_temp": "Flow Temperature", "hot_water": "Hot Water",
+                         "heat_pump": "Heat Pump", "heat_pump_details": "Heat Pump Details"}[feature]
                 _LOGGER.warning(
                     "home_id=%s: %s is enabled but appears unavailable on this heating system "
                     "(HTTP 404). Polling for %s suspended until reload or re-enablement.",
@@ -319,11 +357,14 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
 
     def should_refresh_supplementary(self, feature: str) -> bool:
         """Return whether a supplementary API dataset is due for refresh."""
-        if self.supplementary_poll_multiplier == 1:
+        multiplier = self.heat_pump_multiplier if feature == "heat_pump" else self.supplementary_poll_multiplier
+        if feature == "heat_pump_details":
+            multiplier = self.heat_pump_details_multiplier
+        if multiplier == 1:
             return True
         from time import monotonic
         last = self._supplementary_last_attempt.get(feature)
-        return last is None or monotonic() - last >= self._scan_interval * self.supplementary_poll_multiplier - min(1.0, self._scan_interval * 0.02)
+        return last is None or monotonic() - last >= self._scan_interval * multiplier - min(1.0, self._scan_interval * 0.02)
 
     def mark_supplementary_attempt(self, feature: str) -> None:
         """Start the next polling interval even if this request fails."""
@@ -362,8 +403,107 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
     def update_supplementary_settings(self, multiplier: int) -> None:
         """Apply a new multiplier, resetting due timestamps when it changes."""
         if self.supplementary_poll_multiplier != multiplier:
-            self._supplementary_last_attempt.clear()
+            for feature in tuple(self._supplementary_last_attempt):
+                if feature not in ("heat_pump", "heat_pump_details"):
+                    self.invalidate_supplementary(feature)
         self.supplementary_poll_multiplier = multiplier
+
+    async def _read_pump_details(self, data: TadoXData) -> None:
+        feature = "heat_pump_details"
+        if not self.is_optional_polling_enabled(feature):
+            return
+        device = data.devices.get(data.heat_pump_serial)
+        if not device or device.connection_state != "CONNECTED":
+            self._supplementary_cache.pop(feature, None)
+            self.invalidate_supplementary(feature)
+            return
+        generation = self._capability_generation.get(feature, 0)
+        if self.should_refresh_supplementary(feature):
+            self.mark_supplementary_attempt(feature)
+            try:
+                async with asyncio.timeout(8):
+                    raw = await self.api.get_heat_pump_details()
+                if not self._capability_attempt_is_current(feature, generation):
+                    return
+                self._record_capability_success(feature, parse_details(raw))
+            except (TadoXAuthError, TadoXRateLimitError):
+                self._capability_404_streak.pop(feature, None)
+                raise
+            except Exception as err:
+                if self._capability_attempt_is_current(feature, generation):
+                    self._supplementary_cache.pop(feature, None)
+                    self._record_capability_failure(feature, err)
+                return
+        data.pump_details = self._supplementary_cache.get(feature)
+        data.pump_details_at = self._supplementary_last_success.get(feature)
+
+    async def _read_heat_pump(self, data: TadoXData) -> None:
+        """Never associate one home response with two devices or reuse a failed sample."""
+        feature = "heat_pump"
+        pumps = [d for d in data.devices.values() if d.device_type == "CK04"]
+        data.heat_pump_count = len(pumps)
+        pump = pumps[0] if len(pumps) == 1 else None
+        serial = (pump.serial_number or None) if pump else None
+        data.heat_pump_serial = serial
+        if serial != self._pump_serial:
+            self.reset_optional_capability_probe(feature)
+            self._capability_success.discard(feature)
+            self.reset_optional_capability_probe("heat_pump_details")
+            self._capability_success.discard("heat_pump_details")
+            self._pump_serial = serial
+        if pump is None or not self.is_optional_polling_enabled(feature):
+            return
+        if pump.connection_state != "CONNECTED":
+            self._supplementary_cache.pop(feature, None)
+            self.invalidate_supplementary(feature)
+            return
+        generation = self._capability_generation.get(feature, 0)
+        if self.should_refresh_supplementary(feature):
+            self.mark_supplementary_attempt(feature)
+            try:
+                raw = await self.api.get_heat_pump_state()
+                if not self._capability_attempt_is_current(feature, generation):
+                    return
+                connection = raw.get("connectionState")
+                power = raw.get("currentElectricityConsumptionInWatts")
+                mode = raw.get("operationState")
+                if type(power) not in (int, float) or not math.isfinite(power) or power < 0:
+                    power = None
+                if not isinstance(mode, str) or not mode:
+                    mode = None
+                if connection == "DISCONNECTED":
+                    power = mode = None
+                elif connection != "CONNECTED" or (power is None and mode is None):
+                    raise TadoXApiError("Invalid heat pump state", category="invalid_response")
+                self._record_capability_success(feature, (power, mode))
+            except (asyncio.CancelledError, TadoXAuthError, TadoXRateLimitError):
+                self._capability_404_streak.pop(feature, None)
+                raise
+            except Exception as err:
+                if self._capability_attempt_is_current(feature, generation):
+                    self._supplementary_cache.pop(feature, None)
+                    self._record_capability_failure(feature, err)
+                return
+        sample = self._supplementary_cache.get(feature)
+        if sample is not None:
+            data.heat_pump_power, data.heat_pump_mode = sample
+            data.heat_pump_observed = self._supplementary_last_success[feature]
+
+    def acknowledge_flow_auto_adaptation(self, enabled: bool) -> None:
+        """Keep acknowledged state across a failed optional read without marking it fresh."""
+        if not (self.data and self.data.has_flow_temp_control
+                and self.is_optional_polling_enabled("flow_temp")):
+            return
+        self.data.flow_temp_auto_adaptation = enabled
+        cached = self._supplementary_cache.get("flow_temp")
+        if cached:
+            self._supplementary_cache["flow_temp"] = {
+                **cached,
+                "autoAdaptation": {**(cached.get("autoAdaptation") or {}), "enabled": enabled},
+            }
+        # Invalidate at dispatch so an intervening poll cannot consume the request.
+        self._switch_flow_pending = True
+        self.async_update_listeners()
 
     def invalidate_supplementary(self, feature: str) -> None:
         """Ensure the next coordinator refresh fetches a changed setting."""
@@ -391,6 +531,35 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
             defaults.termination_type = termination_type
         if duration_minutes is not None:
             defaults.duration_minutes = duration_minutes
+
+    def schedule_switch_refresh(self) -> None:
+        """Share one delayed confirmation across acknowledged switches in this home."""
+        if self._switch_refresh_closed:
+            return
+        if self._switch_timer is not None:
+            self._switch_timer.cancel()
+        self._switch_timer = self.hass.loop.call_later(
+            _SWITCH_REFRESH_DELAY, self._dispatch_switch_refresh
+        )
+
+    def _dispatch_switch_refresh(self) -> None:
+        """Start the usual monitored refresh without blocking the switch service."""
+        self._switch_timer = None
+        if self._switch_refresh_closed:
+            return
+        if self._switch_flow_pending:
+            self._switch_flow_pending = False
+            if self.is_optional_polling_enabled("flow_temp"):
+                self.invalidate_supplementary("flow_temp")
+        self.hass.async_create_task(self.async_request_command_refresh())
+
+    def stop_switch_refresh(self) -> None:
+        """Discard pending confirmation and ignore late acknowledgements on unload."""
+        self._switch_refresh_closed = True
+        self._switch_flow_pending = False
+        if self._switch_timer is not None:
+            self._switch_timer.cancel()
+            self._switch_timer = None
 
     async def async_request_command_refresh(self) -> None:
         """Observe an existing post-command refresh without forcing extra polling."""
@@ -670,6 +839,8 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                         mounting_state=device_data.get("mountingState"),
                         child_lock_enabled=device_data.get("childLockEnabled", False),
                         supports_identify=device_data.get("supportsIdentify") is True,
+                        control_mode=_device_code(device_data.get("controlMode")),
+                        therm_interface_type=_device_code(device_data.get("thermInterfaceType")),
                         room_id=room_id,
                         room_name=room.name,
                     )
@@ -678,51 +849,27 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
 
                 data.rooms[room_id] = room
 
-            # Process other devices (bridge, thermostat controller)
-            # First, find the room with the most devices (for thermostat association)
-            room_with_most_devices: int | None = None
-            max_device_count = 0
-            for room_id, room in data.rooms.items():
-                device_count = len(room.devices)
-                if device_count > max_device_count:
-                    max_device_count = device_count
-                    room_with_most_devices = room_id
-
+            # Only use an explicit association with an existing room in this home.
             for device_data in rooms_devices_data.get("otherDevices") or []:
                 other_device_connection = device_data.get("connection") or {}
-                other_room_id = device_data.get("roomId")
-                other_room_name = None
-                device_type = device_data.get("type", "")
-
-                # If device has a room association from API, use it
-                if other_room_id and other_room_id in data.rooms:
-                    other_room_name = data.rooms[other_room_id].name
-                # For Wireless Receiver X (TR04) without room, associate with the room
-                # that has the most devices (typically the main room it controls)
-                elif device_type == "TR04" and room_with_most_devices:
-                    other_room_id = room_with_most_devices
-                    other_room_name = data.rooms[room_with_most_devices].name
-                    _LOGGER.debug(
-                        "Associating Wireless Receiver X %s with room %s (%s) - room has %d devices",
-                        device_data.get("serialNumber"),
-                        other_room_id,
-                        other_room_name,
-                        max_device_count,
-                    )
+                room_ref = device_data.get("roomId")
+                # Reject malformed containers and booleans (True equals room 1).
+                parent_room = data.rooms.get(room_ref) if type(room_ref) in (int, str) else None
 
                 device = TadoXDevice(
                     serial_number=device_data.get("serialNumber", ""),
-                    device_type=device_type,
+                    device_type=device_data.get("type", ""),
                     firmware_version=device_data.get("firmwareVersion", ""),
                     connection_state=other_device_connection.get("state", "DISCONNECTED"),
                     supports_identify=device_data.get("supportsIdentify") is True,
-                    room_id=other_room_id,
-                    room_name=other_room_name,
+                    control_mode=_device_code(device_data.get("controlMode")),
+                    therm_interface_type=_device_code(device_data.get("thermInterfaceType")),
+                    room_id=parent_room.room_id if parent_room else None,
+                    room_name=parent_room.name if parent_room else None,
                 )
 
-                # If device has a room, add it to the room's device list
-                if other_room_id and other_room_id in data.rooms:
-                    data.rooms[other_room_id].devices.append(device)
+                if parent_room:
+                    parent_room.devices.append(device)
 
                 data.other_devices.append(device)
                 data.devices[device.serial_number] = device
@@ -863,6 +1010,12 @@ class TadoXDataUpdateCoordinator(DataUpdateCoordinator[TadoXData]):
                         raise
                     except Exception as err:
                         self.record_optional_failure("holiday_mode", err)
+
+            await self._read_heat_pump(data)
+            generation = self._capability_generation.get("heat_pump", 0)
+            await self._read_pump_details(data)
+            if not self._capability_attempt_is_current("heat_pump", generation):
+                data.heat_pump_mode = data.heat_pump_power = data.heat_pump_observed = None
 
             # A later awaited request may have allowed a configuration change
             # after we processed either water dataset. Do not republish an

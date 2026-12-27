@@ -27,9 +27,10 @@ DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER = 1
 _LOGGER = logging.getLogger(__name__)
 exec((root/'coordinator_health.py').read_text())
 tree = ast.parse((root/'coordinator.py').read_text())
-exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0)]+[n for n in tree.body if isinstance(n,ast.ClassDef)],type_ignores=[])),str(root/'coordinator.py'),'exec'))
+exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0)]+[n for n in tree.body if isinstance(n,ast.ClassDef) or getattr(n,'name',None)=='_device_code'],type_ignores=[])),str(root/'coordinator.py'),'exec'))
 async def main():
     c = object.__new__(TadoXDataUpdateCoordinator)
+    c._pump_serial = None; c.enable_heat_pump = False
     c.home_id=1; c.home_name='Test'; c.health=CoordinatorHealth(); c.data=None
     c._capability_404_streak={}; c._capability_success=set(); c._capability_generation={}
     c._scan_interval=30; c.supplementary_poll_multiplier=1

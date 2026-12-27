@@ -16,7 +16,10 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEVICE_TYPE_NAMES, DOMAIN
+from .heat_pump import discover
+from .pump_entity import PumpEntity
+from .device_info import physical_device_info
+from .const import DOMAIN
 from .coordinator import TadoXDataUpdateCoordinator, TadoXDevice, TadoXRoom
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,6 +100,15 @@ async def async_setup_entry(
             entities.append(TadoXDeviceBinarySensor(coordinator, device.serial_number, description))
 
     async_add_entities(entities)
+    discover(coordinator, entry, async_add_entities, PumpBinarySensor, binary=True)
+
+
+class PumpBinarySensor(PumpEntity, BinarySensorEntity):
+    """An explicit true or false flag supplied by the controller."""
+
+    @property
+    def is_on(self):
+        return self.reading
 
 
 class TadoXRoomBinarySensor(CoordinatorEntity[TadoXDataUpdateCoordinator], BinarySensorEntity):
@@ -176,51 +188,8 @@ class TadoXDeviceBinarySensor(CoordinatorEntity[TadoXDataUpdateCoordinator], Bin
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        device = self._device
-        if not device:
-            return DeviceInfo(
-                identifiers={(DOMAIN, self._serial_number)},
-            )
-
-
-        # Determine via_device - link to room if device has one, otherwise to home
-        via_device_identifier = (
-            (DOMAIN, f"{self.coordinator.home_id}_{device.room_id}")
-            if device.room_id
-            else (DOMAIN, str(self.coordinator.home_id))
-        )
-
-        # Generate device name with room name and numbering
-        base_name = DEVICE_TYPE_NAMES.get(device.device_type, device.device_type)
-
-        if device.room_id and device.room_name:
-            # Count devices of same type in same room to determine numbering
-            same_type_in_room = sorted([
-                d.serial_number for d in self.coordinator.data.devices.values()
-                if d.room_id == device.room_id and d.device_type == device.device_type
-            ])
-
-            if len(same_type_in_room) > 1:
-                # Multiple devices of same type - add number
-                device_number = same_type_in_room.index(self._serial_number) + 1
-                device_name = f"{base_name} {device_number} - {device.room_name}"
-            else:
-                # Only one device of this type - no number needed
-                device_name = f"{base_name} - {device.room_name}"
-        else:
-            # No room - use serial number suffix (e.g., Bridge)
-            device_name = f"{base_name} ({self._serial_number[-4:]})"
-
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._serial_number)},
-            name=device_name,
-            manufacturer="Tado",
-            model=DEVICE_TYPE_NAMES.get(device.device_type, device.device_type),
-            serial_number=device.serial_number,
-            sw_version=device.firmware_version,
-            via_device_id=self.coordinator.parent_device_ids[via_device_identifier],
-        )
+        """Return the shared physical device registration."""
+        return physical_device_info(self.coordinator, self._serial_number)
 
     @property
     def is_on(self) -> bool | None:

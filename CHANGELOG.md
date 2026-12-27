@@ -8,6 +8,34 @@ The project is independently maintained and is derived from the original Tado X 
 
 **[Readme](README.md)** · [Report an issue](https://github.com/rleatherb/ha-tado-x-enhanced/issues) · [Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases)
 
+## [1.5.0](https://github.com/rleatherb/ha-tado-x-enhanced/releases/tag/v1.5.0) — Heat Pump Optimizer X support and device improvements
+
+### Added
+
+- Read-only Control Mode diagnostic for devices reporting their heating strategy, based on [PR #66 by donalfenwick](https://github.com/exabird/ha-tado-x/pull/66).
+- Up to 20 read-only monitoring entities for a single Heat Pump Optimizer X per home, with 17 enabled by default when all are supported and monitoring is on. Heat Pump Power Consumption and Heat Pump Activity sensors share a read-only request. Each home has an enable setting and separate state and details multipliers. Supported installations also expose heating and hot water readings, scheduled temperatures, activity percentages, controller flags and automatic six-hourly COP readings. Monitoring defaults to off. With monitoring enabled, Heating Standby Active is enabled by default on discovery. Heating Controller Setting shows Unknown with power OFF when the controller explicitly reports no temperature. API projections include the extra requests.
+
+- The `set_polling_options` action accepts three additional optional fields. See [polling configuration](docs/ACTIONS.md#programmatic-polling-configuration).
+
+### Changed
+
+- Publish Child Lock, Open Window and Flow Temperature Auto-Adaptation changes as soon as Tado acknowledges them. Request confirmation five seconds after the last such acknowledgement in each home.
+
+- Report descriptive model names and separate model codes for nine Tado X devices, including both thermostat and wireless sensor generations, both wireless receivers and the Heat Pump Optimizer X. The catalogue preserves the existing naming conventions and entity identifiers.
+
+### Fixed
+
+- Restrict Child Lock to VA04 radiator valves. An obsolete TR04 switch may remain unavailable after upgrade.
+- Keep unassigned TR04 receivers under their home. Devices in the separate device list with missing or invalid room references also use the home. Corrected parentage may change a receiver’s default name.
+
+### Compatibility and testing
+
+Upgrade in place. Existing entity preferences take precedence. CK04 monitoring is independent of conventional hot water controls. Review the [API cost](docs/CONFIGURATION.md#heat-pump-monitoring) before enabling it.
+
+A contributor verified discovery of all 20 entities, operation during room heating, standby and scheduled water heating, COP readings and reloads on a Panasonic Aquarea system. Other heat pump models and cooling behaviour may differ.
+
+Thanks to [Huub (@homaadegroot)](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20#issuecomment-8119285940) for the feature request, diagnostic comparisons and multi-day Panasonic Aquarea testing, to [Felix (@Head)](https://github.com/Head/ha-tado-x) for the heat pump API and efficiency query examples, and to [@donalfenwick](https://github.com/exabird/ha-tado-x/pull/66) for the Control Mode proposal.
+
 ## [1.4.1] - 2026-12-19
 
 ### Fixed

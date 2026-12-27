@@ -15,6 +15,7 @@ keys = ('scan_interval','schedule_poll_interval','supplementary_poll_multiplier'
         'enable_mobile_devices','enable_hot_water')
 for name in keys:
     namespace['CONF_'+name.upper()] = name
+namespace.update(CONF_HEAT_PUMP_DETAILS_MULTIPLIER='heat_pump_details_multiplier', CONF_ENABLE_HEAT_PUMP='enable_heat_pump', CONF_HEAT_PUMP_MULTIPLIER='heat_pump_multiplier')
 namespace['BOOL_KEYS'] = keys[3:]
 namespace['POLLING_KEYS'] = keys
 namespace['SUPPLEMENTARY_POLL_MULTIPLIERS'] = (1,2,5,10)

@@ -189,6 +189,21 @@ data:
 
 Use the physical device, not the room climate entity or home device. Only devices advertising identification support are eligible; the equivalent Blink Display button is under Configuration.
 
+## 14. Monitor a Heat Pump Optimizer X
+
+For a home with one identified CK04, this enables monitoring using the existing main polling interval. Check [API usage](CONFIGURATION.md#heat-pump-monitoring) first. Use the Tado X Home device ID. You may omit it if you have only one configured home.
+
+```yaml
+action: tado_x.set_polling_options
+data:
+  device_id: YOUR_TADO_HOME_DEVICE_ID
+  enable_heat_pump: true
+  heat_pump_multiplier: 1
+  heat_pump_details_multiplier: 5
+```
+
+To stop monitoring, call the same action with `enable_heat_pump: false` and omit both multipliers. This leaves the heating schedule and conventional hot water options unchanged.
+
 ## Before using these examples
 
 - Confirm the target room or home, especially with two homes containing overlapping numeric room IDs.

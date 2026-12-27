@@ -1,5 +1,5 @@
 """Constants for the Tado X integration."""
-from typing import Final
+from typing import Final, NamedTuple
 
 DOMAIN: Final = "tado_x"
 
@@ -40,6 +40,9 @@ CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_ENABLE_SCHEDULE_POLLING: Final = "enable_schedule_polling"
 CONF_SCHEDULE_POLL_INTERVAL: Final = "schedule_poll_interval"
 CONF_ENABLE_HOLIDAY_POLLING: Final = "enable_holiday_polling"
+CONF_ENABLE_HEAT_PUMP: Final = "enable_heat_pump"
+CONF_HEAT_PUMP_DETAILS_MULTIPLIER: Final = "heat_pump_details_multiplier"
+CONF_HEAT_PUMP_MULTIPLIER: Final = "heat_pump_multiplier"
 CONF_SUPPLEMENTARY_POLL_MULTIPLIER: Final = "supplementary_poll_multiplier"
 DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER: Final = 5
 SUPPLEMENTARY_POLL_MULTIPLIERS: Final = (1, 2, 5, 10)
@@ -57,21 +60,41 @@ CONF_ENABLE_HOT_WATER: Final = "enable_hot_water"
 # Base API calls (required): get_rooms, get_rooms_and_devices, get_home_state
 API_CALLS_BASE: Final = 3
 
-# Device types
-DEVICE_TYPE_VALVE: Final = "VA04"  # Tado X Radiator Valve
-DEVICE_TYPE_WIRELESS_RECEIVER: Final = "TR04"  # Tado X Wireless Receiver
-DEVICE_TYPE_THERMOSTAT: Final = "RU04"  # Tado X Wired Smart Thermostat
-DEVICE_TYPE_BRIDGE: Final = "IB02"  # Tado X Bridge
-DEVICE_TYPE_SENSOR: Final = "SU04"  # Tado X Temperature Sensor
+# Model metadata describes the hardware. Capabilities are evaluated separately.
+class DeviceModel(NamedTuple):
+    family: str
+    label: str
 
-# Default English device names used for both device name and model.
-DEVICE_TYPE_NAMES: Final = {
-    "VA04": "Radiator Valve X",
-    "SU04": "Temperature Sensor X",
-    "TR04": "Wireless Receiver X",
-    "RU04": "Wired Smart Thermostat X",
-    "IB02": "Bridge X",
+
+DEVICE_TYPE_VALVE: Final = "VA04"
+DEVICE_TYPE_WIRELESS_RECEIVER: Final = "TR04"
+DEVICE_TYPE_THERMOSTAT: Final = "RU04"
+DEVICE_TYPE_BRIDGE: Final = "IB02"
+DEVICE_TYPE_SENSOR: Final = "SU04"
+
+DEVICE_MODELS: Final = {
+    DEVICE_TYPE_VALVE: DeviceModel("radiator", "Smart Radiator Thermostat X"),
+    DEVICE_TYPE_THERMOSTAT: DeviceModel("wired", "Wired Smart Thermostat X (1st Gen)"),
+    "RU05": DeviceModel("wired", "Wired Smart Thermostat X (2nd Gen)"),
+    DEVICE_TYPE_SENSOR: DeviceModel("wireless", "Wireless Temperature Sensor X (1st Gen)"),
+    "SU05": DeviceModel("wireless", "Wireless Temperature Sensor X (2nd Gen)"),
+    DEVICE_TYPE_BRIDGE: DeviceModel("bridge", "Bridge X"),
+    DEVICE_TYPE_WIRELESS_RECEIVER: DeviceModel("receiver", "Wireless Receiver X (EU)"),
+    "PR04": DeviceModel("receiver", "Wireless Receiver X (UK)"),
+    "CK04": DeviceModel("heat_pump", "Heat Pump Optimizer X"),
 }
+
+# Preserve the five historical base names. All other defaults used the raw code.
+DEVICE_DEFAULT_NAMES: Final = {
+    DEVICE_TYPE_VALVE: "Radiator Valve X",
+    DEVICE_TYPE_SENSOR: "Temperature Sensor X",
+    DEVICE_TYPE_WIRELESS_RECEIVER: "Wireless Receiver X",
+    DEVICE_TYPE_THERMOSTAT: "Wired Smart Thermostat X",
+    DEVICE_TYPE_BRIDGE: "Bridge X",
+}
+
+# Enable only the model with verified Child Lock support.
+CHILD_LOCK_DEVICE_TYPES: Final = frozenset({DEVICE_TYPE_VALVE})
 
 # Termination types
 TERMINATION_MANUAL: Final = "MANUAL"

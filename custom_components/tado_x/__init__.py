@@ -16,8 +16,10 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
+from .pump_efficiency import Efficiency
 from .api import TadoXApi, TadoXApiError, TadoXAuthError, summarize_day_report
 from .const import (
+    CONF_ENABLE_HEAT_PUMP, CONF_HEAT_PUMP_MULTIPLIER, CONF_HEAT_PUMP_DETAILS_MULTIPLIER,
     CONF_ENABLE_HOLIDAY_POLLING,
     CONF_SUPPLEMENTARY_POLL_MULTIPLIER,
     DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER,
@@ -445,6 +447,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         enable_flow_temp=enable_flow_temp,
         enable_hot_water=enable_hot_water,
         supplementary_poll_multiplier=supplementary_poll_multiplier,
+        enable_heat_pump=entry.data.get(CONF_ENABLE_HEAT_PUMP, False),
+        heat_pump_details_multiplier=entry.data.get(CONF_HEAT_PUMP_DETAILS_MULTIPLIER, 5),
+        heat_pump_multiplier=entry.data.get(CONF_HEAT_PUMP_MULTIPLIER, 1),
     )
 
     # Fetch initial data
@@ -1386,9 +1391,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 vol.Optional(CONF_SCAN_INTERVAL): vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
                 vol.Optional(CONF_SCHEDULE_POLL_INTERVAL): vol.All(vol.Coerce(int), vol.Range(min=900, max=86400)),
                 vol.Optional(CONF_SUPPLEMENTARY_POLL_MULTIPLIER): vol.All(vol.Coerce(int), vol.In((1, 2, 5, 10))),
+                vol.Optional(CONF_HEAT_PUMP_DETAILS_MULTIPLIER): vol.All(vol.Coerce(int), vol.In((1, 2, 5, 10))),
+                vol.Optional(CONF_HEAT_PUMP_MULTIPLIER): vol.All(
+                    vol.Coerce(int), vol.In((1, 2, 5, 10))),
                 **{vol.Optional(key): bool for key in POLLING_KEYS
                    if key not in (CONF_SCAN_INTERVAL, CONF_SCHEDULE_POLL_INTERVAL,
-                                  CONF_SUPPLEMENTARY_POLL_MULTIPLIER)},
+                                  CONF_SUPPLEMENTARY_POLL_MULTIPLIER, CONF_HEAT_PUMP_MULTIPLIER, CONF_HEAT_PUMP_DETAILS_MULTIPLIER)},
             }),
         )
 
@@ -1415,6 +1423,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         coordinator.parent_device_ids[room_identifier] = room_device.id
 
+    efficiency = Efficiency(hass, entry, coordinator, hass.data.setdefault(DOMAIN + "_cop_cache", {}))
+    entry.async_on_unload(efficiency.stop)
+    entry.async_on_unload(coordinator.async_add_listener(efficiency.update))
+    efficiency.update()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Only rooms configured at setup are eligible for whole-home actions.
     # Later coordinator polls may discover new rooms without HA entities.
@@ -1427,6 +1439,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         coordinator = hass.data[DOMAIN].pop(entry.entry_id)
+        coordinator.stop_switch_refresh()
         if hasattr(coordinator, "holiday_mode_manager"):
             coordinator.holiday_mode_manager.stop()
         if hasattr(coordinator, "schedule_profile_manager"):

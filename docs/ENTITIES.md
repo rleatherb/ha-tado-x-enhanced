@@ -2,18 +2,25 @@
 
 ### Supported Devices
 
-The device-model list below is illustrative, not a guarantee that every feature is available on every model. Some controls depend on the device and Tado API response.
+The integration recognises these physical models. Home Assistant receives the descriptive model and the code as separate registry fields. The device name may still contain the original short name or model code. This preserves established naming and room numbering. Unknown codes remain visible under their original type.
 
-| Model | Device |
+| Model code | Model description |
 | :--- | :--- |
-| VA04 | Radiator Valve X |
-| SU04 | Temperature Sensor X |
-| TR04 | Wireless Receiver X |
-| RU04 | Wired Smart Thermostat X |
+| VA04 | Smart Radiator Thermostat X |
+| RU04 | Wired Smart Thermostat X (1st Gen) |
+| RU05 | Wired Smart Thermostat X (2nd Gen) |
+| SU04 | Wireless Temperature Sensor X (1st Gen) |
+| SU05 | Wireless Temperature Sensor X (2nd Gen) |
 | IB02 | Bridge X |
-| PR04 | Tado X device (model PR04) |
+| TR04 | Wireless Receiver X (EU) |
+| PR04 | Wireless Receiver X (UK) |
+| CK04 | Heat Pump Optimizer X |
 
-Available entities vary with hardware, account capabilities and configuration.
+Available entities depend on hardware and API responses. Model recognition alone does not enable commands. Both receiver variants can expose home-level hot water controls when supported by the installation.
+
+### Switch state after a command
+
+Child Lock, Open Window and Flow Temperature Auto-Adaptation report the requested state when Tado accepts the command. The integration requests one coordinator refresh five seconds after the last of these commands is acknowledged in that home. Scheduled polling continues independently. This first change confirms API acceptance only. The next successful read can correct it, even if that read briefly returns the previous value. Automations watching state changes can observe both transitions. Dismissing Open Window immediately clears its expiry. A newly activated window receives its expiry from Tado.
 
 ## Tado X Home
 
@@ -36,7 +43,7 @@ Available entities vary with hardware, account capabilities and configuration.
 | API calls today | The number of API calls made in the current 24-hour period. With an auto-assist subscription up to 20,000 calls can be made; without that only 100 calls are allowed. |  |
 | API current usage | Shows the percentage of the current daily allowance that has been used. |  |
 | API estimated daily usage | Estimates how the current usage rate will impact the daily allowance. Useful when configuring polling frequency and can exceed **100%**. It uses a rolling 60-minute window of server-reported quota observations (minimum 10 minutes before a provisional estimate is available). After restart, quota reset or quota-counter correction, it temporarily displays `Unknown` while collecting observations. | 1.0.0 |
-| API theoretical daily usage | Immediate percentage projection of periodic API calls using the current main interval, supplementary multiplier, enabled features, independent schedule checking and room count. Attributes break down expected calls/day by category. Does not include unpredictable manual actions, retries or startup requests; not a guaranteed upper bound. | 1.2.0 |
+| API theoretical daily usage | Immediate percentage projection of periodic API calls using the current main interval, supplementary and CK04 multipliers, supported COP polling, enabled features, independent schedule checking and room count. Attributes break down expected calls/day by category. Does not include unpredictable manual actions, retries or startup requests; not a guaranteed upper bound. | 1.2.0, updated in 1.5.0 |
 | API quota limit | Depends on whether an auto-assist subscription is present. |  |
 | API quota remaining | The number of API calls that remain within the daily allowance. |  |
 | API reset time | The daily API allowance is reset each day. The time that this happens varies between different users. This sensor monitors the API calls remaining to determine when the reset time will be. Note that this sensor will read 'Unknown' for up to 24 hours after first being installed, while the integration is determining when the reset time is. | 1.0.0 |
@@ -54,7 +61,7 @@ The 60-minute rolling estimate is based on observed consumption and can under- o
 
 | Diagnostic | Description | Version |
 | :--- | :--- | :---: |
-| Coordinator Health | Refresh health and command outcome diagnostics, including Healthy with warnings and suspended optional datasets. | 1.4.0; updated 1.4.1 |
+| Coordinator Health | Refresh health and command outcome diagnostics, including Healthy with warnings and suspended optional datasets. | 1.4.0, updated in 1.4.1 and 1.5.0 |
 | Tado Home ID | The internal Tado identifier for this home. | 1.0.0 |
 
 
@@ -118,7 +125,9 @@ The Tado X Home device also offers **Refresh all room schedules** (button), **Re
 
 ## Tado X Devices
 
-Applies to supported Tado X devices, including Radiator Valve X, Temperature Sensor X, Wireless Receiver X, Wired Smart Thermostat X, Bridge X and PR04
+These fields apply to physical devices when supplied by Tado.
+
+For both receiver variants and other devices listed separately from rooms, the integration uses a room only when Tado supplies a valid reference to that room in the same home. Otherwise the home is the parent. This affects the Home Assistant device hierarchy and leaves Tado configuration unchanged. Only Smart Radiator Thermostat X (VA04) devices receive a Child Lock switch.
 
 | Device info | Description | Version |
 | :--- | :--- | :---: |
@@ -151,7 +160,7 @@ Blink Display: available under Configuration when the device advertises identifi
 | Temperature Offset | Temperature offset as applied by the device |  |
 
 
-## Tado Temperature Sensor X
+## Tado Wireless Temperature Sensor X (SU04 and SU05)
 
 Blink Display: available under Configuration when the device advertises identification support.
 
@@ -173,7 +182,15 @@ Blink Display: available under Configuration when the device advertises identifi
 | Connectivity | Binary sensor (connectivity) | Connected if device is connected |  |
 
 
-## Tado Wireless Receiver X (TR04)
+## Control Mode
+
+Wireless receivers and wired thermostats that report `controlMode` gain a read-only **Control Mode** diagnostic sensor on the physical device. The existing device poll picks up changes made in the Tado app. No extra requests are needed. The `interface_type` attribute contains the device’s own `thermInterfaceType` when supplied.
+
+The settings are Gas boiler, Underfloor heating, Heat pump and Continuously on during heat demand. The last setting applies only while heat is requested. Heat pump describes a relay strategy and does not indicate a CK04 or current compressor activity. An unrecognised code appears as Other with a `raw_control_mode` attribute. A missing field makes an existing sensor unavailable.
+
+## Tado Wireless Receiver X (EU, TR04)
+
+Older versions could place an unassigned receiver under the room with the most devices. Correcting that association can change its default name and parent in Home Assistant. The serial-based device identifier stays the same. An old TR04 Child Lock entry may remain unavailable in the entity registry. The integration does not delete registry entries.
 
 Blink Display: available under Configuration when the device advertises identification support.
 
@@ -182,17 +199,68 @@ Blink Display: available under Configuration when the device advertises identifi
 | Connectivity | Binary sensor (connectivity) | Connected if device is connected |  |
 
 
-## Tado Wired Smart Thermostat X (RU04)
+## Tado Wired Smart Thermostat X (RU04 and RU05)
 
 Connectivity is available; battery and temperature-related sensors depend on the returned device data. The common Blink Display configuration button applies when supported.
 
-## Tado X device (PR04)
+## Tado Wireless Receiver X (UK, PR04)
 
 | Sensors | Type | Description | Version |
 | :--- | :--- | :--- | :--- |
 | Connectivity | Binary sensor (connectivity) | Connected if device is connected | |
 
 The common Blink Display configuration button applies only if the API advertises support.
+
+## Heat Pump Optimizer X (CK04)
+
+See [heat pump monitoring](CONFIGURATION.md#heat-pump-monitoring) for setup and API costs.
+
+**Connectivity** is the standard device binary sensor and works independently of heat pump monitoring. The device page also shows the model, serial number and firmware when supplied. Blink Display requires explicit device support.
+
+Enabling monitoring for a single identified CK04 adds up to **20 read-only entities** (14 sensors and 6 binary sensors). On a fully supported installation, 17 start enabled and 3 start disabled. Connectivity is separate from these counts. Existing entity preferences are preserved. The available entities depend on the circuits, fields and efficiency support reported by Tado.
+
+The table uses English entity names. The final column shows whether each entity starts enabled when first discovered. Monitoring itself defaults to off.
+
+| Entity | Type | Reading or meaning | Enabled |
+| --- | --- | --- | :---: |
+| Heat Pump Power Consumption | Sensor | Instantaneous electrical power in W. Idle operation can still draw power. | Yes |
+| Heat Pump Activity | Sensor | Current operation — Room Heating, Hot Water, Idle or Cooling. | Yes |
+| Space Operation Mode | Sensor | Selected space conditioning mode. Heating can remain selected during hot water production. Attribute `raw_mode`. | Yes |
+| Room Heating Activity | Sensor | Room heating activity reported by Tado (%). | Yes |
+| Heating Scheduled Temperature | Sensor | Current scheduled space heating temperature (°C). | Yes |
+| Heating Controller Setting | Sensor | Controller temperature (°C). Attributes include `power`, `minimum_temperature`, `maximum_temperature` and `temperature_step` when supplied. | Yes |
+| Heating Standby Active | Binary sensor | On when space heating is in standby, including during hot water priority. | Yes |
+| Room Feedback Mode | Sensor | Controller feedback method, such as AQUAREA Sync. Diagnostic attribute `room_guided_mode_active`. | No |
+| Heating Overlay Active | Binary sensor | Temporary heating override. May include `overlay_setpoint` and `manual_control_termination`. | No |
+| Heating Load Shifting Active | Binary sensor | Indicates active load shifting. May include `load_shifting_termination`. | Yes |
+| Hot Water Temperature | Sensor | Measured cylinder temperature (°C), shown as Water Now in the app. | Yes |
+| Hot Water Scheduled Temperature | Sensor | Current scheduled water temperature (°C), including a fallback block. | Yes |
+| Hot Water Next Scheduled Temperature | Sensor | Scheduled water temperature (°C) for the following block. | Yes |
+| Hot Water Next Schedule Change | Sensor | Start of the following water schedule block, displayed in local time. | Yes |
+| Hot Water Heating Activity | Sensor | Hot water heating activity reported by Tado (%). | Yes |
+| Hot Water Boost Active | Binary sensor | On during a hot water boost. | Yes |
+| Hot Water Tank Fully Loaded | Binary sensor | On when Tado reports the tank fully loaded. | Yes |
+| Hot Water Manual Off | Binary sensor | On when hot water is manually switched off. | No |
+| Room Heating COP | Sensor | Room heating coefficient of performance (dimensionless). | Yes |
+| Hot Water COP | Sensor | Domestic hot water coefficient of performance (dimensionless). | Yes |
+
+The three scheduled temperature sensors can include `setpoint_type` and `value_type` attributes. For example, a hot water block can be TARGET or FALLBACK. The CK04 Hot Water Temperature sensor measures the water in the cylinder. The similarly named number entity on a supported conventional hot water installation controls a setpoint.
+
+**Update intervals.** Power and activity share one request (default 1× the main interval). The 16 heating and water detail entities share another (default 5×). Details may lag an activity change and expire after twice their configured interval. A zero percentage and an off flag are valid readings. If there is no following block, its time and temperature are unavailable. Both COP sensors share a separate query approximately every six hours where supported.
+
+### Interpreting the readings
+
+Activity describes Tado’s current reported operation. Heating can be selected while the heat pump is idle. The activity sensor uses the internal values `heating`, `hot_water`, `idle` and `cooling`. Power uses the power device class and measurement state class. It is independent of the activity label.
+
+The two main sensors use the same home-level response. No readings are attributed if multiple optimizers are present. Missing or invalid power is unavailable. A disconnected unit, failed read, disabled monitoring or expired observation also makes the corresponding readings unavailable. The local age limit is twice the configured heat pump interval, checked on updates and every 30 seconds while loaded. It measures time since retrieval. Tado may update the source measurement less often. These snapshots do not establish metering accuracy or cumulative energy use.
+
+During hot water production, Space Operation Mode can remain Heating while Heating Standby Active is on. When the controller explicitly reports power OFF and a null temperature, Heating Controller Setting shows **Unknown** with the `power` attribute set to `OFF`. A fresh numeric setting restores the temperature. Missing, invalid or expired controller data makes the sensor unavailable.
+
+**Panasonic Aquarea example.** On one installation using AQUAREA Sync, the heating schedule stayed at 20°C while controller settings of 15°C and 22°C corresponded to heating curve shifts of −5°C and +2°C in Panasonic’s app. The integration reports Tado’s controller value directly. It does not calculate a curve shift or a flow temperature. Other controllers may interpret this value differently. The Heating Optimization profile selected in the Tado app is separate.
+
+The temperature of a schedule block can differ from the controller setting. Activity percentages do not establish compressor modulation. COP readings are dimensionless and correspond to the Care & Protect efficiency figures observed under This month. The API supplies no period label. Avoid deriving instantaneous thermal output from these averages. A missing COP is unavailable. Following a failed query, a previous result can remain visible for up to twelve hours from retrieval while details remain fresh.
+
+API theoretical daily usage reports separate `heat_pump_calls_per_day` (state), `heat_pump_details_calls_per_day` and `heat_pump_cop_calls_per_day` contributions. When a pump is detected or monitoring is enabled, Coordinator Health exposes `heat_pump_count`, `heat_pump_polling`, `heat_pump_multiplier`, `heat_pump_details_polling`, `heat_pump_details_multiplier` and `heat_pump_efficiency_supported`.
 
 ---
 
@@ -242,7 +310,7 @@ A **Blink Display** configuration button is created for each physical Tado X dev
 
 The home-level diagnostic sensor reports Initialising, Healthy, Healthy with warnings, Degraded, Stale, Error, Rate limited or Authentication required. Attributes show UTC refresh timestamps, duration, outcome, counters, in-progress status, failed optional datasets and error type. A local check every 30 seconds detects stale data after three main polling intervals (minimum 90 seconds), without API requests. The watchdog runs while the sensor is enabled and loaded. Cached rate-limited responses do not count as fresh updates. Healthy and Healthy with warnings indicate successful coordinator snapshots, not proof that Tado's underlying measurements have changed. Counters reset on reload.
 
-Ordinary optional dataset failures retain the last successful optional values (running times only within the same day) while allowing fresh core readings to update. Coordinator Health reports Degraded and identifies failed datasets until successful retrieval, disabling the feature or capability suspension. When Flow Temperature or Hot Water reaches the endpoint-specific suspension rule described in [Configuration](CONFIGURATION.md#optional-capabilities-that-appear-unavailable), Coordinator Health lists that dataset separately and reports **Healthy with warnings** if core refreshes are successful and no active optional failure remains. The raw state for automations is `healthy_with_warnings`. Degraded takes precedence if another optional request fails; rate limiting, authentication required, staleness, error and initialisation retain their existing precedence. Disabling the last suspended option or succeeding after a reload/re-enablement removes the warning condition. Review automations that test only for `healthy` if suspended capabilities are acceptable. Loaded entities for the suspended feature are unavailable. Existing entity registry identities are retained. Without cached values, optional data use existing empty or unknown defaults. Authentication failures and HTTP 429 responses retain separate whole-update handling; cached rate-limited snapshots do not advance the fresh-update timestamp.
+Core readings can continue updating after an optional failure. Ordinary supplementary failures retain cached values (running times only within the same day). A failed heat pump state or details request clears the affected sample. COP has a separate cache and requires fresh details. Coordinator Health reports Degraded and identifies failed datasets until successful retrieval, disabling the feature or capability suspension. When Flow Temperature, conventional Hot Water, heat pump state or heat pump details reaches the endpoint-specific suspension rule described in [Configuration](CONFIGURATION.md#optional-capabilities-that-appear-unavailable), Coordinator Health lists that dataset separately and reports **Healthy with warnings** if core refreshes are successful and no active optional failure remains. The raw state for automations is `healthy_with_warnings`. Degraded takes precedence if another optional request fails; rate limiting, authentication required, staleness, error and initialisation retain their existing precedence. Disabling the last suspended option or succeeding after a reload/re-enablement removes the warning condition. Review automations that test only for `healthy` if suspended capabilities are acceptable. Loaded entities for the suspended feature are unavailable. Existing entity registry identities are retained. Without cached values, optional data use existing empty or unknown defaults. Authentication failures and HTTP 429 responses retain separate whole-update handling; cached rate-limited snapshots do not advance the fresh-update timestamp.
 
 Coordinator Health also exposes `last_command_refresh_requested`, `last_command_refresh_completed`, `last_command_refresh_outcome` and `command_refresh_pending`. These describe the latest monitored post-command coordinator request, not confirmation that Tado has applied a command. A refresh already running when the request arrives does not resolve it; the next actual fetch that starts after the request does. Multiple requests may share a fetch. Outcomes are pending, success, degraded, error, rate_limited, authentication_required or cancelled. Healthy with warnings is a sensor state, not a command-refresh outcome: a successful core fetch with only suspended datasets still records success. A request that fails before a fetch completes is recorded as error; the original successful write is not treated as failed. Read-only refresh requests are not recorded as commands. No extra polling is introduced.
 

@@ -515,6 +515,42 @@ class TadoXApi:
             raise TadoXApiError("Unexpected get_rooms response structure", category="invalid_response")
         return result
 
+    async def get_heat_pump_cop(self) -> dict[str, Any]:
+        """Read only the two COP fields for the selected home."""
+        if not self._home_id:
+            raise TadoXApiError("Home ID not set")
+        result = await self._request(
+            "POST", "https://ext.api.tado.com/apps/graphql",
+            json_data={
+                "query": (
+                    "query HeatPumpCop($homeId: ID!) { home(id: $homeId) { "
+                    "heatPump { consumption { cop { heating domesticHotWater } } } } }"
+                ),
+                "variables": {"homeId": self._home_id},
+            },
+        )
+        if not isinstance(result, dict):
+            raise TadoXApiError("Invalid COP response", category="invalid_response")
+        return result
+
+    async def get_heat_pump_details(self) -> dict[str, Any]:
+        """Read the selected home's controller details for optional monitoring."""
+        if not self._home_id:
+            raise TadoXApiError("Home ID not set")
+        result = await self._request("GET", f"{TADO_HOPS_API_URL}/homes/{self._home_id}/heatPump")
+        if not isinstance(result, dict):
+            raise TadoXApiError("Invalid heat pump details", category="invalid_response")
+        return result
+
+    async def get_heat_pump_state(self) -> dict[str, Any]:
+        """Fetch one home-level CK04 reading using normal quota accounting."""
+        if not self._home_id:
+            raise TadoXApiError("Home ID not set")
+        result = await self._request("GET", f"{TADO_HOPS_API_URL}/homes/{self._home_id}/heatPump/state")
+        if not isinstance(result, dict):
+            raise TadoXApiError("Invalid heat pump response", category="invalid_response")
+        return result
+
     async def get_rooms_and_devices(self) -> dict[str, Any]:
         """Get all rooms with their devices."""
         if not self._home_id:

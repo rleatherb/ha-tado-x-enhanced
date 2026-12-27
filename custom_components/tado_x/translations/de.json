@@ -88,6 +88,19 @@
               "enable_schedule_polling": "Regelmäßig prüfen, ob Raumzeitpläne außerhalb von Home Assistant geändert wurden. Verwendet zusätzliche API-Anfragen im unten eingestellten Zeitplan-Prüfintervall.",
               "schedule_poll_interval": "Independent schedule-profile checking interval (900–86400 seconds; default 3600)."
             }
+          },
+          "heat_pump": {
+            "name": "Wärmepumpenüberwachung",
+            "data": {
+              "enable_heat_pump": "Überwachung aktivieren",
+              "heat_pump_multiplier": "Multiplikator für Aktivität und Leistung",
+              "heat_pump_details_multiplier": "Multiplikator für Wärmepumpendetails"
+            },
+            "data_description": {
+              "enable_heat_pump": "Je eine Anfrage für Status und Details pro jeweiligem Intervall. Bei COP-Unterstützung vier zusätzliche Anfragen täglich. Kontingent prüfen.",
+              "heat_pump_multiplier": "Bezogen auf das Hauptintervall. Die zusätzlichen Anfragen basieren auf dem beim Öffnen gespeicherten Intervall.",
+              "heat_pump_details_multiplier": "Bezogen auf das Hauptintervall. Die zusätzlichen Anfragen basieren auf dem beim Öffnen gespeicherten Intervall."
+            }
           }
         }
       }
@@ -379,9 +392,9 @@
       "name": "Set polling options",
       "description": "Change polling settings for one Tado X home without restarting. Unspecified settings are unchanged.",
       "fields": {
-        "home_id": {
-          "name": "Tado home ID",
-          "description": "Required ID of the Tado home to configure."
+        "device_id": {
+          "name": "Tado X Home-Gerät",
+          "description": "Bei mehreren Zuhause das jeweilige Home-Gerät auswählen."
         },
         "scan_interval": {
           "name": "Main update interval",
@@ -426,6 +439,18 @@
         "enable_hot_water": {
           "name": "Hot Water",
           "description": "Enable or disable hot water"
+        },
+        "enable_heat_pump": {
+          "name": "Wärmepumpenüberwachung",
+          "description": "Je eine Anfrage für Status und Details pro jeweiligem Intervall. Bei COP-Unterstützung vier zusätzliche Anfragen täglich. Kontingent prüfen."
+        },
+        "heat_pump_multiplier": {
+          "name": "Multiplikator für Aktivität und Leistung",
+          "description": "1×, 2×, 5×, 10×"
+        },
+        "heat_pump_details_multiplier": {
+          "name": "Multiplikator für Wärmepumpendetails",
+          "description": "1×, 2×, 5×, 10×"
         }
       }
     },
@@ -569,6 +594,16 @@
       "device_temperature": {
         "name": "Gerätetemperatur"
       },
+      "control_mode": {
+        "name": "Regelungsmodus",
+        "state": {
+          "gas_boiler": "Gasheizung",
+          "underfloor_heating": "Fußbodenheizung",
+          "heat_pump": "Wärmepumpe",
+          "continuous_on_request": "Bei Wärmebedarf durchgehend ein",
+          "other": "Sonstiger Modus"
+        }
+      },
       "temperature_offset": {
         "name": "Temperatur-Offset"
       },
@@ -682,6 +717,62 @@
       },
       "room_id": {
         "name": "Tado Raum-ID"
+      },
+      "heat_pump_power": {
+        "name": "Elektrische Leistungsaufnahme der Wärmepumpe"
+      },
+      "heat_pump_mode": {
+        "name": "Wärmepumpenaktivität",
+        "state": {
+          "idle": "Leerlauf",
+          "heating": "Raumheizung",
+          "cooling": "Kühlen",
+          "hot_water": "Warmwasser"
+        }
+      },
+      "hp_water_temperature": {
+        "name": "Warmwassertemperatur"
+      },
+      "hp_water_schedule": {
+        "name": "Geplante Warmwassertemperatur"
+      },
+      "hp_water_next_temperature": {
+        "name": "Nächste geplante Warmwassertemperatur"
+      },
+      "hp_water_next_change": {
+        "name": "Nächster Warmwasser-Schaltzeitpunkt"
+      },
+      "hp_water_activity": {
+        "name": "Warmwasser-Heizaktivität"
+      },
+      "hp_heating_activity": {
+        "name": "Raumheizaktivität"
+      },
+      "hp_heating_schedule": {
+        "name": "Geplante Heiztemperatur"
+      },
+      "hp_controller_setting": {
+        "name": "Heizungsregler-Sollwert"
+      },
+      "hp_space_mode": {
+        "name": "Raumklimamodus",
+        "state": {
+          "heating": "Heizen",
+          "cooling": "Kühlen",
+          "off": "Aus",
+          "heating_and_cooling": "Heizen und Kühlen",
+          "none": "Keine",
+          "other": "Sonstige"
+        }
+      },
+      "hp_feedback": {
+        "name": "Raumrückmeldungsmodus"
+      },
+      "hp_heating_cop": {
+        "name": "COP Raumheizung"
+      },
+      "hp_water_cop": {
+        "name": "COP Warmwasser"
       }
     },
     "binary_sensor": {
@@ -699,6 +790,24 @@
       },
       "battery_low": {
         "name": "Batterie schwach"
+      },
+      "hp_boost": {
+        "name": "Warmwasser-Boost aktiv"
+      },
+      "hp_loaded": {
+        "name": "Warmwasserspeicher vollständig geladen"
+      },
+      "hp_manual_off": {
+        "name": "Warmwasser manuell ausgeschaltet"
+      },
+      "hp_standby": {
+        "name": "Heizung im Standby"
+      },
+      "hp_overlay": {
+        "name": "Heizungsübersteuerung aktiv"
+      },
+      "hp_load_shift": {
+        "name": "Lastverschiebung der Heizung aktiv"
       }
     },
     "switch": {

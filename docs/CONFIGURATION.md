@@ -2,7 +2,7 @@
 
 Each Tado home is configured as a separate Home Assistant integration entry. Use **Add integration** or **Add entry**, depending on the Home Assistant interface, and select the appropriate Tado home during setup.
 
-Each configured Tado home has its own options under **Settings → Devices & services → Tado X → Configure**.
+Each configured Tado home has its own options under **Settings → Devices & services → Tado X Enhanced → Configure**.
 
 | Setting | Purpose | Version |
 | :--- | :--- | :---: |
@@ -17,8 +17,23 @@ Each configured Tado home has its own options under **Settings → Devices & ser
 | Air comfort | Enable air-comfort data. |  |
 | Running times | Enable heating running-time data. |  |
 | Flow temperature | Enable supported flow-temperature controls/data. |  |
-| Hot water | Enable domestic hot-water functionality where supported. | 1.0.0 |
+| Hot water | Enable conventional hot-water functionality where supported. | 1.0.0 |
+| Heat pump monitoring | Enable read-only CK04 monitoring for this home. Off by default. | 1.5.0 |
+| Activity and power multiplier | 1×, 2×, 5× or 10× the main interval. Default 1×. | 1.5.0 |
+| Heat pump details multiplier | 1×, 2×, 5× or 10× the main interval. Default 5×. | 1.5.0 |
 
+
+### Heat pump monitoring
+
+See the [complete CK04 entity list](ENTITIES.md#heat-pump-optimizer-x-ck04) for the 14 sensors and 6 binary sensors, their attributes and initial enabled states.
+
+Configure shows this section when exactly one identifiable Heat Pump Optimizer X (CK04) is detected. Monitoring is off by default, including for Auto-Assist users. Enabling monitoring starts two independent reads. Activity and power default to 1× the main interval. Details, including water temperatures, schedules and activity percentages, default to 5×. Both accept 1×, 2×, 5× or 10×. At 1× an extra coordinator refresh can fetch another reading. Selector costs use the saved main interval when the form opens. Reopen the form after changing that interval. Settings persist per home.
+
+When the controller advertises efficiency support, one separate query obtains both COP values approximately every six hours. The first query runs after discovery. A reload within six hours can reuse cached results, while restarting Home Assistant clears that cache. COP queries are deferred when the known remaining allowance is 20 requests or fewer. Disabling individual entities does not change shared polling costs. Ordinary Hot Water polling is separate and unnecessary for CK04 monitoring.
+
+On a CK04 installation where only the heat pump supplies hot water, leave conventional **Hot water** polling off unless a separate supported programmer is present. The programmer can return NONE and leave Hot Water Mode unknown. The CK04 cylinder readings and schedule come from the heat pump details request. Keep conventional polling enabled if you use a supported programmer.
+
+Review the home's full projected usage before enabling. With a 60-second main interval, 1× activity and 5× details add 1,440 + 288 calls per day, plus four where COP is supported, for **1,732 additional scheduled requests per day**. Using 1× for both gives 2,884 with COP. Short cycles can fall between samples. With a 45-minute main interval, even 10× on both adds 6.4 calls per day to the mandatory 96, exceeding a 100-call allowance. Leave monitoring off if there is insufficient allowance. There is no automatic cap on overall usage.
 
 ### API usage
 
@@ -28,9 +43,9 @@ Schedule profile checking remains independent, with its own enable checkbox and 
 
 Theoretical scheduled daily requests per home, excluding startup, manual actions, authentication, retries and other API activity, are approximately:
 
-`(86400 / main_interval_seconds) × (3 + enabled_main_optional_features + enabled_supplementary_features / multiplier) + (86400 / schedule_check_interval_seconds) × (2 × room_count if schedule checking enabled)`.
+`(86400 / main_interval_seconds) × (3 + enabled_main_optional_features + enabled_supplementary_features / multiplier + effective_heat_pump_enabled / heat_pump_multiplier + effective_details_enabled / heat_pump_details_multiplier) + (4 if COP enabled) + (86400 / schedule_check_interval_seconds) × (2 × room_count if schedule checking enabled)`.
 
-For example, at a 30-second main interval with all seven optional data sources effectively enabled (two main-frequency and five supplementary, including Holiday Mode, plus the three core calls), a 5× multiplier and 20 rooms checked hourly, the theoretical rate is **(2880 × (3 + 2 + 5/5)) + (24 × 40) = 18,240 calls/day per home**. This is close to a 20,000-call daily quota, and manual actions and retries add usage. The observed API usage sensors reflect server-reported consumption, not this theoretical rate.
+For example, at a 30-second main interval with heat pump monitoring off and all seven other optional data sources effectively enabled (two main-frequency and five supplementary, including Holiday Mode, plus the three core calls), a 5× multiplier and 20 rooms checked hourly, the theoretical rate is **(2880 × (3 + 2 + 5/5)) + (24 × 40) = 18,240 calls/day per home**. This is close to a 20,000-call daily quota, and manual actions and retries add usage. The observed API usage sensors reflect server-reported consumption, not this theoretical rate.
 
 **API usage for schedules:** A complete automatic schedule check uses approximately **two API calls per room** (one Home schedule and one Away settings read). For 10 rooms, automatic hourly checks would use approximately **480 requests per day** for this feature alone. Automatic checks can therefore be disabled if required; updates per room can still be done manually if required by using the **Refresh Schedule** button that is enabled for each room separately.
 
@@ -69,7 +84,7 @@ The **API estimated daily usage** sensor projects the recent request rate over a
 
 ### Theoretical API usage projection
 
-The **API theoretical daily usage** sensor estimates periodic requests/day immediately from each home's applied polling settings. Its attributes show main, supplementary and schedule-checking contributions and the quota used in the calculation. It assumes three mandatory main requests per cycle, one per effectively enabled mobile-device/hot-water dataset per main cycle, one per effectively enabled supplementary dataset per supplementary cycle, and approximately two schedule reads per room per schedule check. Actual consumption may differ due to failures, retries, unsupported features, user actions, restarts or other requests. It is not a hard upper bound. The 60-minute observed-rate estimate remains separate and is deliberately more variable for slow polling. Its freshness threshold now follows the configured main interval. No additional API requests are made.
+The **API theoretical daily usage** sensor estimates periodic requests/day immediately from each home's applied polling settings. Its attributes show main, supplementary, heat pump and schedule-checking contributions and the quota used in the calculation. It assumes three mandatory main requests per cycle, one per effectively enabled mobile-device/hot-water dataset per main cycle, one per effectively enabled supplementary dataset per supplementary cycle, and approximately two schedule reads per room per schedule check. Actual consumption may differ due to failures, retries, unsupported features, user actions, restarts or other requests. It is not a hard upper bound. The 60-minute observed-rate estimate remains separate and is deliberately more variable for slow polling. Its freshness threshold now follows the configured main interval. No additional API requests are made.
 
 ### Configure dialogue wording and behaviour
 
@@ -77,11 +92,11 @@ The supplementary polling multiplier sets the time between enabled supplementary
 
 ### Optional capabilities that appear unavailable
 
-Enable only the features that you use. Flow Temperature and Hot Water are checked using their existing read endpoints. If either returns two consecutive HTTP 404 responses before any successfully processed result for that home and dataset in the current integration session, its routine polling is suspended. The first failure uses normal error handling and the normal polling interval; the second produces one warning specifically naming the suspended feature. This is an endpoint-availability heuristic, not proof of unsupported hardware. Other errors (including 403, authentication, rate limiting, and server errors), or errors after a successful read in the session, retain normal error handling.
+Enable only the features that you use. Flow Temperature, conventional Hot Water, heat pump state and heat pump details each have separate read endpoints. If any one returns two consecutive HTTP 404 responses before any successfully processed result for that home and dataset in the current integration session, its routine polling is suspended. The first failure uses normal error handling and the normal polling interval; the second produces one warning specifically naming the suspended feature. This is an endpoint-availability heuristic, not proof of unsupported hardware. Other errors (including 403, authentication, rate limiting, and server errors), or errors after a successful read in the session, retain normal error handling.
 
-Suspension is local to the affected home and dataset, does not change the saved checkbox, and is shown in Coordinator Health under `suspended_optional_datasets`. The state is **Healthy with warnings** (`healthy_with_warnings`) when no active failure or higher-priority coordinator condition exists. Disable an unused suspended feature to return to Healthy; retry a feature that should be supported. Suspended requests are excluded from theoretical daily API usage; associated loaded entities are unavailable and their controls cannot issue writes. Reload the integration or disable and re-enable the relevant option to retry; there is no periodic background recheck. A previously successful endpoint is only reconsidered as a cold capability after reload. An empty mobile-device list is valid and does not suspend polling. New entities that were not created during setup may require an integration reload after hardware or option changes.
+Suspension is local to the affected home and dataset, does not change the saved checkbox, and is shown in Coordinator Health under `suspended_optional_datasets`. The state is **Healthy with warnings** (`healthy_with_warnings`) when no active failure or higher-priority coordinator condition exists. Disable an unused suspended feature to return to Healthy; retry a feature that should be supported. Suspended requests are excluded from theoretical daily API usage; associated loaded entities are unavailable and their controls cannot issue writes. Reload the integration or disable and re-enable the relevant option to retry; there is no periodic background recheck. A successful endpoint retains its capability evidence until reload. For a heat pump, changing the identified device also resets that evidence. An empty mobile-device list is valid and does not suspend polling. New entities that were not created during setup may require an integration reload after hardware or option changes.
 
-Flow Temperature uses one API request per scheduled supplementary update when effectively enabled. Flow Temperature controls may initiate an additional immediate refresh; this behaviour is documented here rather than in the concise option description. Schedule checking is independently enabled and uses its own interval; changing the Auto-Assist checkbox does not automatically enable schedule checking or overwrite user-selected intervals.
+Flow Temperature uses one API request per scheduled supplementary update when effectively enabled. A flow temperature setpoint change can request an immediate refresh. The Auto-Adaptation switch requests confirmation five seconds after the last acknowledged change to any of the three switches described in [Switch state after a command](ENTITIES.md#switch-state-after-a-command). Schedule checking is independently enabled and uses its own interval; changing the Auto-Assist checkbox does not automatically enable schedule checking or overwrite user-selected intervals.
 
 The Configure dialogue recommends keeping actual API consumption below 100% of the allowance. The quota, rolling observed projection and theoretical configured-workload projection are available on the Tado home device.
 
