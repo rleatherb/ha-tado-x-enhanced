@@ -149,7 +149,7 @@
         },
         "tariff": {
           "name": "Tarifa",
-          "description": "Precio por unidad (por ejemplo, 0,85 €/m³)."
+          "description": "Precio por unidad en la unidad monetaria principal, con hasta cuatro decimales (por ejemplo, 0,85 para 0,85 €/m³ o 0,245 para 24,5 p/kWh)."
         },
         "unit": {
           "name": "Unidad",

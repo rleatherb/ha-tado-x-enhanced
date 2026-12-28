@@ -149,7 +149,7 @@
         },
         "tariff": {
           "name": "Tariff",
-          "description": "Price per unit (e.g., 0.85 for €0.85/m³)"
+          "description": "Price per unit in the main currency unit, up to 4 decimal places (e.g., 0.85 for €0.85/m³, 0.245 for 24.5p/kWh)"
         },
         "unit": {
           "name": "Unit",
