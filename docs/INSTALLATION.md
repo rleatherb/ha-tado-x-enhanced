@@ -16,7 +16,9 @@ If the integration manages important heating automations, arrange a safe time fo
 
 ## Updating an existing Tado X Enhanced installation
 
-If you already use Tado X Enhanced from this repository, update it through the repository manager or replace the integration files using the manual method, then restart Home Assistant. Make and verify a backup first. **Do not uninstall the existing Enhanced integration or delete configured Tado homes to install a maintenance update.** Version 1.4.1 retains the existing domain, configuration and entity IDs. After restart, check Coordinator Health and API usage for each home. Review automations that explicitly require `healthy`: the sensor can now also report Healthy with warnings when selected optional capabilities have been suspended.
+If you already use Tado X Enhanced from this repository, update it through the repository manager or replace the integration files using the manual method, then restart Home Assistant. Make and verify a backup first. **Do not uninstall the existing Enhanced integration or delete configured Tado homes to install an update.** Version 1.5.0 keeps the `tado_x` domain, existing entries and identifiers for supported entities. An unassigned TR04 receiver may have a different default name. An obsolete TR04 Child Lock switch may remain unavailable. Review automations referencing that switch. Child Lock applies to VA04 radiator valves only.
+
+[Heat pump monitoring](CONFIGURATION.md#heat-pump-monitoring) starts off unless previously enabled. A home without a CK04 needs no configuration changes. After restart, check Coordinator Health and API usage for each home. Review automations that explicitly require `healthy`: the sensor can also report Healthy with warnings when selected optional capabilities have been suspended.
 
 The procedures below for replacing the original Exabird integration concern a different migration, not an ordinary Enhanced update.
 

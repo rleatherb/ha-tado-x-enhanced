@@ -526,6 +526,31 @@ set_polling_options:
           min: 30
           max: 3600
           mode: box
+    enable_heat_pump:
+      name: Heat pump monitoring
+      description: Requires a single CK04. One request per state poll and one per details poll. Supported COP adds four daily reads.
+      selector:
+        boolean:
+    heat_pump_multiplier:
+      name: Heat pump multiplier
+      description: Multiple of the main polling interval, independent of supplementary polling.
+      selector:
+        select:
+          options:
+            - {label: "1×", value: "1"}
+            - {label: "2×", value: "2"}
+            - {label: "5×", value: "5"}
+            - {label: "10×", value: "10"}
+    heat_pump_details_multiplier:
+      name: Heat pump details multiplier
+      description: One details request per selected multiple of the main interval. Default 5×.
+      selector:
+        select:
+          options:
+            - {label: "1×", value: "1"}
+            - {label: "2×", value: "2"}
+            - {label: "5×", value: "5"}
+            - {label: "10×", value: "10"}
     supplementary_poll_multiplier:
       name: Supplementary polling multiplier
       description: 1×, 2×, 5× or 10× the main interval, for enabled supplementary features.

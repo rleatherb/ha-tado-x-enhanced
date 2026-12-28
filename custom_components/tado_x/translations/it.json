@@ -88,6 +88,19 @@
               "enable_schedule_polling": "Controlla periodicamente le modifiche ai programmi delle stanze effettuate al di fuori di Home Assistant. Utilizza richieste API aggiuntive all’intervallo di controllo impostato sotto.",
               "schedule_poll_interval": "Independent schedule-profile checking interval (900–86400 seconds; default 3600)."
             }
+          },
+          "heat_pump": {
+            "name": "Monitoraggio della pompa di calore",
+            "data": {
+              "enable_heat_pump": "Attiva monitoraggio",
+              "heat_pump_multiplier": "Moltiplicatore attività e potenza",
+              "heat_pump_details_multiplier": "Moltiplicatore dettagli pompa di calore"
+            },
+            "data_description": {
+              "enable_heat_pump": "Una richiesta per lettura dello stato e una per lettura dei dettagli. Se il COP è supportato si aggiungono quattro richieste al giorno. Verificare la quota.",
+              "heat_pump_multiplier": "Rispetto all’intervallo principale. Il calcolo usa il valore salvato all’apertura del modulo.",
+              "heat_pump_details_multiplier": "Rispetto all’intervallo principale. Il calcolo usa il valore salvato all’apertura del modulo."
+            }
           }
         }
       }
@@ -379,9 +392,9 @@
       "name": "Set polling options",
       "description": "Change polling settings for one Tado X home without restarting. Unspecified settings are unchanged.",
       "fields": {
-        "home_id": {
-          "name": "Tado home ID",
-          "description": "Required ID of the Tado home to configure."
+        "device_id": {
+          "name": "Dispositivo Home Tado X",
+          "description": "Se sono configurate più case, selezionare il dispositivo Home."
         },
         "scan_interval": {
           "name": "Main update interval",
@@ -426,6 +439,18 @@
         "enable_hot_water": {
           "name": "Hot Water",
           "description": "Enable or disable hot water"
+        },
+        "enable_heat_pump": {
+          "name": "Monitoraggio della pompa di calore",
+          "description": "Una richiesta per lettura dello stato e una per lettura dei dettagli. Se il COP è supportato si aggiungono quattro richieste al giorno. Verificare la quota."
+        },
+        "heat_pump_multiplier": {
+          "name": "Moltiplicatore attività e potenza",
+          "description": "1×, 2×, 5×, 10×"
+        },
+        "heat_pump_details_multiplier": {
+          "name": "Moltiplicatore dettagli pompa di calore",
+          "description": "1×, 2×, 5×, 10×"
         }
       }
     },
@@ -569,6 +594,16 @@
       "device_temperature": {
         "name": "Temperatura dispositivo"
       },
+      "control_mode": {
+        "name": "Modalità di controllo",
+        "state": {
+          "gas_boiler": "Caldaia a gas",
+          "underfloor_heating": "Riscaldamento a pavimento",
+          "heat_pump": "Pompa di calore",
+          "continuous_on_request": "Sempre acceso in caso di richiesta di calore",
+          "other": "Altro"
+        }
+      },
       "temperature_offset": {
         "name": "Offset temperatura"
       },
@@ -682,6 +717,62 @@
       },
       "room_id": {
         "name": "ID stanza Tado"
+      },
+      "heat_pump_power": {
+        "name": "Potenza elettrica assorbita dalla pompa di calore"
+      },
+      "heat_pump_mode": {
+        "name": "Attività della pompa di calore",
+        "state": {
+          "idle": "Inattiva",
+          "heating": "Riscaldamento degli ambienti",
+          "cooling": "Raffrescamento",
+          "hot_water": "Acqua calda"
+        }
+      },
+      "hp_water_temperature": {
+        "name": "Temperatura acqua calda"
+      },
+      "hp_water_schedule": {
+        "name": "Temperatura programmata acqua calda"
+      },
+      "hp_water_next_temperature": {
+        "name": "Prossima temperatura programmata acqua calda"
+      },
+      "hp_water_next_change": {
+        "name": "Prossimo cambio di programma acqua calda"
+      },
+      "hp_water_activity": {
+        "name": "Attività di riscaldamento acqua"
+      },
+      "hp_heating_activity": {
+        "name": "Attività di riscaldamento ambienti"
+      },
+      "hp_heating_schedule": {
+        "name": "Temperatura di riscaldamento programmata"
+      },
+      "hp_controller_setting": {
+        "name": "Setpoint del regolatore di riscaldamento"
+      },
+      "hp_space_mode": {
+        "name": "Modalità di climatizzazione",
+        "state": {
+          "heating": "Riscaldamento",
+          "cooling": "Raffrescamento",
+          "off": "Spento",
+          "heating_and_cooling": "Riscaldamento e raffrescamento",
+          "none": "Nessuno",
+          "other": "Altro"
+        }
+      },
+      "hp_feedback": {
+        "name": "Modalità di feedback ambientale"
+      },
+      "hp_heating_cop": {
+        "name": "COP riscaldamento"
+      },
+      "hp_water_cop": {
+        "name": "COP acqua calda"
       }
     },
     "binary_sensor": {
@@ -699,6 +790,24 @@
       },
       "battery_low": {
         "name": "Batteria scarica"
+      },
+      "hp_boost": {
+        "name": "Boost acqua calda attivo"
+      },
+      "hp_loaded": {
+        "name": "Accumulo acqua calda completamente carico"
+      },
+      "hp_manual_off": {
+        "name": "Acqua calda disattivata manualmente"
+      },
+      "hp_standby": {
+        "name": "Riscaldamento in standby"
+      },
+      "hp_overlay": {
+        "name": "Modifica temporanea del riscaldamento attiva"
+      },
+      "hp_load_shift": {
+        "name": "Spostamento del carico di riscaldamento attivo"
       }
     },
     "switch": {

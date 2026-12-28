@@ -12,7 +12,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEVICE_TYPE_NAMES, DOMAIN
+from .device_info import physical_device_info
+from .const import CHILD_LOCK_DEVICE_TYPES, DOMAIN
 from .coordinator import TadoXDataUpdateCoordinator, TadoXDevice, TadoXRoom
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,9 +29,8 @@ async def async_setup_entry(
 
     entities: list[SwitchEntity] = []
 
-    # Add child lock switch for each device that supports it (valves and thermostats)
     for device in coordinator.data.devices.values():
-        if device.device_type in ("VA04", "TR04"):  # Valve and Thermostat
+        if device.device_type in CHILD_LOCK_DEVICE_TYPES:
             entities.append(TadoXChildLockSwitch(coordinator, device.serial_number))
 
     # Add open window switch for each room
@@ -75,45 +75,8 @@ class TadoXChildLockSwitch(CoordinatorEntity[TadoXDataUpdateCoordinator], Switch
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        device = self._device
-        if not device:
-            return DeviceInfo(
-                identifiers={(DOMAIN, self._serial_number)},
-            )
-
-
-        via_device_identifier = (
-            (DOMAIN, f"{self.coordinator.home_id}_{device.room_id}")
-            if device.room_id
-            else (DOMAIN, str(self.coordinator.home_id))
-        )
-
-        base_name = DEVICE_TYPE_NAMES.get(device.device_type, device.device_type)
-
-        if device.room_id and device.room_name:
-            same_type_in_room = sorted([
-                d.serial_number for d in self.coordinator.data.devices.values()
-                if d.room_id == device.room_id and d.device_type == device.device_type
-            ])
-
-            if len(same_type_in_room) > 1:
-                device_number = same_type_in_room.index(self._serial_number) + 1
-                device_name = f"{base_name} {device_number} - {device.room_name}"
-            else:
-                device_name = f"{base_name} - {device.room_name}"
-        else:
-            device_name = f"{base_name} ({self._serial_number[-4:]})"
-
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._serial_number)},
-            name=device_name,
-            manufacturer="Tado",
-            model=DEVICE_TYPE_NAMES.get(device.device_type, device.device_type),
-            serial_number=device.serial_number,
-            sw_version=device.firmware_version,
-            via_device_id=self.coordinator.parent_device_ids[via_device_identifier],
-        )
+        """Return the shared physical device registration."""
+        return physical_device_info(self.coordinator, self._serial_number)
 
     @property
     def is_on(self) -> bool | None:
@@ -123,15 +86,20 @@ class TadoXChildLockSwitch(CoordinatorEntity[TadoXDataUpdateCoordinator], Switch
             return None
         return device.child_lock_enabled
 
+    async def _async_set_enabled(self, enabled: bool) -> None:
+        """Publish the acknowledged value before scheduling readback."""
+        await self.coordinator.api.set_child_lock(self._serial_number, enabled)
+        device = self._device
+        if device is not None:
+            device.child_lock_enabled = enabled
+            self.coordinator.async_update_listeners()
+        self.coordinator.schedule_switch_refresh()
+
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable child lock."""
-        await self.coordinator.api.set_child_lock(self._serial_number, True)
-        await self.coordinator.async_request_command_refresh()
+        await self._async_set_enabled(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable child lock."""
-        await self.coordinator.api.set_child_lock(self._serial_number, False)
-        await self.coordinator.async_request_command_refresh()
+        await self._async_set_enabled(False)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -194,15 +162,22 @@ class TadoXOpenWindowSwitch(CoordinatorEntity[TadoXDataUpdateCoordinator], Switc
             return None
         return room.open_window_detected
 
+    async def _async_set_enabled(self, enabled: bool) -> None:
+        """Publish the acknowledged value before scheduling readback."""
+        await self.coordinator.api.set_open_window_detection(self._room_id, enabled)
+        room = self._room
+        if room is not None:
+            if not enabled or not room.open_window_detected:
+                room.open_window_ends_at = None
+            room.open_window_detected = enabled
+            self.coordinator.async_update_listeners()
+        self.coordinator.schedule_switch_refresh()
+
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Activate open window mode (only if system detected an open window)."""
-        await self.coordinator.api.set_open_window_detection(self._room_id, True)
-        await self.coordinator.async_request_command_refresh()
+        await self._async_set_enabled(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Reset/dismiss open window detection."""
-        await self.coordinator.api.set_open_window_detection(self._room_id, False)
-        await self.coordinator.async_request_command_refresh()
+        await self._async_set_enabled(False)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -253,21 +228,19 @@ class TadoXFlowTempAutoAdaptationSwitch(CoordinatorEntity[TadoXDataUpdateCoordin
         return bool(self.coordinator.is_optional_polling_enabled("flow_temp")
                     and data is not None and data.has_flow_temp_control)
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable flow temperature auto-adaptation."""
+    async def _async_set_enabled(self, enabled: bool) -> None:
+        """Publish the acknowledged value before scheduling readback."""
         if not self.available:
             raise HomeAssistantError("Flow Temperature control is unavailable")
-        await self.coordinator.api.set_flow_temp_auto_adaptation(True)
-        self.coordinator.invalidate_supplementary("flow_temp")
-        await self.coordinator.async_request_command_refresh()
+        await self.coordinator.api.set_flow_temp_auto_adaptation(enabled)
+        self.coordinator.acknowledge_flow_auto_adaptation(enabled)
+        self.coordinator.schedule_switch_refresh()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_set_enabled(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable flow temperature auto-adaptation."""
-        if not self.available:
-            raise HomeAssistantError("Flow Temperature control is unavailable")
-        await self.coordinator.api.set_flow_temp_auto_adaptation(False)
-        self.coordinator.invalidate_supplementary("flow_temp")
-        await self.coordinator.async_request_command_refresh()
+        await self._async_set_enabled(False)
 
     @callback
     def _handle_coordinator_update(self) -> None:

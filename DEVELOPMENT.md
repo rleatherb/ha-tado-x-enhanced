@@ -2,10 +2,145 @@
 
 **Repository:** https://github.com/rleatherb/ha-tado-x-enhanced  
 **Integration domain:** `tado_x`  
-**Version described by this package:** `1.4.1`  
+**Version described by this package:** `1.5.0`  
 **Stable branch:** `main`  
 **Development branch:** `develop`  
-**Updated:** 19 December 2026
+**Updated:** 27 December 2026
+
+## DEV-008 closeout and v1.5.0 RC1 — 27 December 2026
+
+The agreed release scope supersedes the historical plans below. Publication and approval are recorded separately. The development baseline is DEV-008.8AB r2 (SHA-256 `0b0d5f18153d41f9aef4573b4e1fda86b7ea25c72c8c4219eb80f8e7e41e6b7b`) plus the four-document update (`84d4edebc569563532638bb54f32236ea2c1f9859fdfd20f277a087011a70630`). Only release metadata and documentation change from that baseline. No functional changes or migration.
+
+- DEV-008.3, .7 and .8A/B complete for read-only monitoring. [Huub’s acceptance report](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20#issuecomment-8119285940) covers multiple days with one CK04 and Panasonic Aquarea. All 20 entities discovered with 17 enabled. Standby, recovery, water schedule transitions, COP rounding, 60 s / 1× / 5× polling and reload persistence passed. Conventional programmer polling was off. Room Feedback Mode and Hot Water Manual Off were discovered but live activation was not reported. Overlay and load shifting remained off during an observed Balance window. No universal inference about Balance or curve shift follows.
+- DEV-008.5 and .6 complete for the agreed scope. Maintainer tests covered device naming, VA04 Child Lock reversals and PR04 Control Mode with RELAY on two homes. One transient Child Lock bounce was reported on a later first toggle. Recheck switches on the candidate. No live final-candidate acceptance claimed here.
+- DEV-008.1, .2 and .4 remain evidence-dependent. Keep #16 open for recurrence. Carry forward the hardware limitations recorded below, including untested cooling, other heat pump makes, positive intervention flags and COP month rollover. Defer Heating Optimization and conventional programmer handling on CK04 systems separately. No additional work is assigned to the historical .8C label.
+- Close #20 after publication. RTR belongs to DEV-009. Test the exact candidate, then retain the approved contents unchanged.
+
+Documentation review includes README, CHANGELOG, CONTRIBUTING, all seven docs guides and licence notices. Six existing actions use their English descriptions in services.yaml without separate translation entries, as in v1.4.1. The three additional polling fields are covered across all five languages. The changelog links to the version tag without guessing the publication date.
+
+### Historical release and development records
+
+## v1.4.1 publication and DEV-007 completion — 19 December 2026
+
+Version **1.4.1** was published at 14:42 GMT on 19 December 2026 as the latest stable release: [release notes and source archives](https://github.com/rleatherb/ha-tado-x-enhanced/releases/tag/v1.4.1). The tag `v1.4.1`, `main` and `develop` were independently verified to resolve to the same commit, `4785ed670e18323f1df827f21941e63a3e4b6eea`, with zero differing files. All 61 Git-tracked release files had been verified against the exact approved publication-ready RC1 before publication. The archived RC1 has SHA-256 `26511307620bbfa6e14a440609611d5c5abae4b39024a991862b33a9aa179b8e`. Its contents are the published baseline; preserve that archive and the release tag unchanged.
+
+DEV-007 is complete for the agreed maintenance-release scope. This entry supersedes earlier pre-publication and outstanding-test statements below where later evidence is recorded; the earlier development history remains intact.
+
+| Work package | Published outcome |
+|---|---|
+| DEV-007.1 | Failed supplementary requests respect configured retry cadence; same-day Heating Running Times handling corrected. |
+| DEV-007.2 | Safe optional failure classification and HTTP-status diagnostics; existing authentication and rate-limit handling retained. |
+| DEV-007.3 | Endpoint-specific cold-start Flow Temperature and Hot Water suspension after two consecutive qualifying HTTP 404 results, scoped per home and retried on reload or re-enablement. |
+| DEV-007.4 | Suspended-capability attributes, availability/write guards, theoretical API estimate correction and preservation of preferences and entity identities. |
+| DEV-007C | Distinct Healthy with warnings state (`healthy_with_warnings`) with existing higher-priority states and translated labels retained. |
+
+Validation and approval: the publication-ready RC1 passed 17 standalone regression scripts, 12 explicitly invoked test functions, syntax and format checks (36 Python, eight JSON and services YAML), archive integrity and the mandatory public-documentation consistency review (31 actions, 61 internal links/anchors and 37 examples). The maintainer reported A.1–A.14, B.1–B.8 and RC.1–RC.7 PASS for the applicable maintenance and final-candidate checks, including the final reload/recovery checks. B.9 had not been tested on DEV-007B itself; reload was subsequently verified on the exact final candidate. Active Holiday Mode was not exercised directly during A.14. Midnight rollover has simulated coverage; A.15 live rollover and A.16 extended operation were not reported as tested at the release gate. B.10 (unsupported Hot Water) was not applicable. The maintainer approved publication with the remaining limitations. No new Home Assistant or live Tado API testing is claimed by this housekeeping entry.
+
+The remaining hardware-dependent limitations are retained: supported Flow Temperature operation, unsupported Hot Water suspension/recovery, OpenTherm relay-control default disablement, live mobile-device monitoring and physical battery depletion. OpenTherm setpoint operation had been reported working externally. Exceptional API failure paths have simulated rather than deliberately induced live coverage. These are limitations of validation, not evidence of unresolved defects in all such configurations.
+
+## DEV-008 — Post-v1.4.1 development and maintenance (19 December 2026)
+
+The initial working baseline is the exact published v1.4.1 source plus this development-record-only update. The published archive remains unchanged. The new development ZIP differs from the publication-ready archive only in this file. After the maintainer adopts and commits this record on `develop`, that branch may be one documentation-only commit ahead of `main`; verify its actual tip before further development. No functional change, version increment, target release version or release date has been agreed.
+
+### Initial conditional work programme
+
+These provisional items carry forward the unfinished investigations and evidence-dependent implementation possibilities from DEV-007. They are permitted subjects for investigation, not commitments to implement them now. Reassess scope when collaborating users provide useful, reproducible evidence and agree to test any hardware-specific changes.
+
+| Work package | Proposed scope | Conditions for progression |
+|---|---|---|
+| DEV-008.1 | Continue investigation of [Enhanced issue #16](https://github.com/rleatherb/ha-tado-x-enhanced/issues/16): stale temperatures, heating demand and `hvac_action` after commands. | Await reproducible recurrence on the current version, actual polling/Auto-Assist settings, timestamps, pre-reload Coordinator Health attributes/logs, affected rooms and comparison with Tado app. Correct code only if evidence identifies a defect; retain existing coordinator diagnostics and avoid indiscriminate refresh/reload requests. |
+| DEV-008.2 | Review further capability-aware optional polling where justified, particularly mobile devices. This is a provisional enhancement, independent of any closed issue. | Progress only if collaborating users provide reproducible evidence of an unsupported capability or unnecessary/error-producing polling, relevant hardware/configuration and endpoint-specific response evidence. A valid empty mobile-device list is not an error or proof of unsupported capability; keep future discovery possible. Only extend suspension to another dataset if the evidence supports safe classification, recovery and per-home API accounting. Require appropriate live validation before accepting changes. |
+| DEV-008.3 | Investigate [upstream issue #101](https://github.com/exabird/ha-tado-x/issues/101): Heat Pump Optimizer X (CK04) read-only power consumption and, optionally, operating mode. | Await a willing collaborator with compatible hardware and redacted response evidence. Establish whether the measurements are in an existing `roomsAndDevices` response or a separate Care & Protect endpoint; verify field semantics, units, availability and home/device association. Prefer reuse of existing polling. If a distinct endpoint is needed, assess capability and quota costs before design. A verified instantaneous power value in watts could be exposed as a Home Assistant power sensor with measurement state class; operating-mode sensor only if supported and meaningful. No inferred API fields/endpoints, speculative sensors, temporary diagnostics in a final release, or unverified hardware claims. Require collaborator live validation before acceptance. |
+| DEV-008.4 | Conditional validation of outstanding hardware/device scenarios from v1.4.0/v1.4.1. | Seek cooperating users for supported Flow Temperature, unsupported Hot Water, OpenTherm default relay disablement and mobile tracking; retain accepted limitations if unavailable. Do not deliberately exhaust batteries or disrupt working systems merely to exercise a failure path. Additional fixes require actual evidence and design agreement. |
+
+### Issue and contributor status at handover
+
+GitHub was checked on 19 December 2026. Issue #16 is open: the later reporter corrected their own polling/configuration settings and reported recovery; the original reporter's root cause remains unconfirmed. [Issue #19](https://github.com/rleatherb/ha-tado-x-enhanced/issues/19) was closed as Completed by the maintainer on 19 December 2026 at 14:54 GMT, after publication of v1.4.1. The release addresses the likely explanation for the reported warnings, and the unsupported Flow Temperature scenario was reproduced and successfully tested locally. No further reporter feedback or independent confirmation of the original cause or resolution was received. The issue is no longer active or a basis for DEV-008.2. If a recurrence is reported on v1.4.1 or later, review the new evidence and reopen the issue if appropriate. Issue #18 was closed by the maintainer on 19 December because the reported countdown behaviour matches the Tado app's manual-control settings and the existing `set_climate_timer` action can specify the termination mode; no code change is warranted on the available evidence. Upstream issue #101 is open; the maintainer asked for redacted API response evidence and an Enhanced test collaborator on 19 December; no reply was present at handover.
+
+### DEV-008.5 — Device recognition and capability consistency (21 December 2026)
+
+Internal test build r1 from develop dc899c0. Manifest remains 1.4.1. No target release selected. The [CK04 investigation](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20) continues separately. Its diagnostic hooks, monitoring controls and network requests are excluded.
+
+- A/B/F. Nine models and six families in const.py. device_info.py supplies model and model_id consistently to sensors, binary sensors and child lock switches. Keep the former default names, including raw-code defaults for PR04, CK04, RU05 and SU05. The integration does not write user-defined names. No registry migration, new entity, service, polling or quota change.
+- C. Existing eligibility is VA04 and TR04. TR04 is a receiver and the otherDevices path lacks a child lock reading. The default false value is insufficient evidence of capability. Keep the switch for compatibility while seeking a redacted TR04 capability report and registry evidence. Do not infer support for wired devices or request experimental control writes.
+- D. TR04 with no valid room inherits the room with the most devices when available. Changing to a home parent would affect via_device_id, the default name and room device membership. Preserve the existing fallback pending separate agreement. PR04 does not inherit it.
+- E. The maintainer reports PR04 in both homes, a functioning second-generation wireless sensor and no child lock for either wireless sensor generation. Confirm actual codes during live checks. RU05 remains unverified. Earlier evidence predates this build.
+- Offline verification covers real coordinator processing with simulated API and registry inputs, all nine models plus an unknown code, advertised identification, TR04 fallback and explicit room, peer numbering, unchanged identifiers and overlapping room IDs. Live Home Assistant upgrade, naming and hardware checks remain outstanding.
+
+#### DEV-008.5 r2 — Receiver corrections and r1 validation (21 December 2026)
+
+The maintainer reported all four r1 live checks passed across two homes, covering general operation, model descriptions with codes, identity preservation and controls. Observed models include VA04, SU04, SU05, IB02 and PR04. These checks apply to r1 only.
+
+This revision supersedes the r1 decisions on C and D above. Child Lock is restricted to VA04. TR04 and PR04 follow explicit same-home room references. Missing, invalid and stale references in otherDevices resolve to the home. Serial identifiers remain unchanged. No registry migration or deletion. No heat pump power calls, experimental monitoring, new actions, translations or version change.
+
+Offline coverage includes two TR04 receivers and PR04, changing room populations, malformed and stale references, room membership, serial identity and actual switch setup with simulated Home Assistant and API calls. Live r2 validation is pending. Physical TR04 behaviour and the handling of a previously registered TR04 switch remain unverified.
+
+#### DEV-008.5G r3 — Acknowledged switch states (21 December 2026)
+
+R2.3 live observations on VA04 confirmed delivery in both directions. The control briefly reverted while Developer Tools retained the old value until polling. No intervening state change appeared in Activity. Refresh an already-open Tado web page before comparing. Other r2 live checks have not been separately reported.
+
+After a successful write, Child Lock, Open Window and Flow Temperature Auto-Adaptation publish the new local value and still request the existing monitored refresh. No retries, artificial delays, pending-state windows or additional refresh requests. Holiday Mode and other controls are unchanged. Flow changes update the cached flag without marking a successful read and invalidate the attempt timestamp. A valid contradictory read wins immediately, including an in-flight response. This may produce real state changes and automation triggers if the backend returns stale data.
+
+Offline checks exercise failed writes, ordered publication and refresh, rapid sequential reversals, expiry clearing, failed supplementary reads, stale readback and recovery. Live r3 validation pending. Compare the switch, Developer Tools, Activity and the refreshed Tado app in both directions. Check the two homes independently and test optional controls only where available. No heat pump telemetry included.
+
+#### DEV-008.5G r4 — Delayed confirmation trial (21 December 2026)
+
+On r3 the maintainer observed an immediate Child Lock reversal in Activity, with both transitions attributed to the user and the intended value returning around 30 seconds later. Stale readback is plausible but the raw response timing was not measured.
+
+Retain immediate publication and schedule one monitored refresh five seconds after the most recent successful Child Lock, Open Window or Flow Temperature Auto-Adaptation acknowledgement per home. Apply at every primary interval. Flow invalidation moves to dispatch. Do not delay service completion, suppress periodic reads, or discard contradictory results. A poll in flight can still reverse a state. Pending timers are cancelled at unload. No CK04 telemetry or release version change.
+
+Live test pending. Change Child Lock shortly after a scheduled poll. Compare Activity, Developer Tools and command refresh request time against the next successful read. Repeat in reverse, test a rapid pair and check both homes. Separate the timing of the request from the fetch. Review whether five seconds suffices before choosing a permanent policy.
+
+#### DEV-008.8A/B r2 — standby and controller temperature, 24 December 2026
+
+Based on complete r1 archive SHA-256 49bcd05579248544ba661562e078483670d9990d596fe4367ea666090ac28ce3. [Active water report](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20#issuecomment-8032801771) shows 900 W, TARGET 49°C, next FALLBACK 40°C at 16:00 UTC and COP 5.59/2.51. Space operation stayed HEATING with standby true and controller power OFF, temperature null.
+
+Enable Heating Standby Active for new registrations. Preserve existing registry preferences. Treat explicit OFF plus null as an available controller setting with an unknown numeric value. Retain all existing polling costs and entity identities. Regression coverage includes both observed scenarios, missing fields, stale data and recovery. Live checks on homes with and without CK04 remain pending. No release version assigned.
+
+#### DEV-008.8A/B r1 — combined functional monitoring, 23 December 2026
+
+Based on the complete DEV-008.7 r2 archive SHA-256 4ed1b07ae4d53b6b80e48d55ee2077328a8f6eb2291eb33029f7f4a1401f80f6. GitHub develop remained at dc899c0e9c9dd9052d2125589ac968f964274361 during preparation. No release version assigned.
+
+[Issue #20 r2 evidence](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20#issuecomment-8003007424) confirmed actual 48°C, FALLBACK 40°C, TARGET 49°C, next block 12:00 UTC and 5.58/2.48 COP consistent with app rounding. The controller setting differed from the schedule. The causes and COP period remain unconfirmed. The subsequent active-water snapshot is recorded above.
+
+Remove the diagnostic download and its temporary tests. Preserve the state pair and add up to 18 entities. Independent details polling defaults to 5×. The COP timer uses one read approximately every six hours where supported, reusing a recent result across entry reloads. No changes to programmer controls or capability detection for conventional hot water. Handle that separately in DEV-008.8C. Updated options, action, five translations, documentation, health and API estimates. Offline testing uses simulated responses. Live non-CK04 and CK04 acceptance of this build pending.
+
+#### DEV-008.7 r2 — temporary CK04 diagnostic, 23 December 2026
+
+Built from DEV-008.7 r1 (SHA-256 bff110d558633e24d097ab790732329d197a388ce6fed610ce521c25b76021c2). The maintainer passed r1 checks on both homes. Issue #20 r1 snapshots matched the app at 617 W and 42°C during room heating and 920 W and 40°C during scheduled hot water production. The two circuit activity readings reversed between 100/0 and 0/100. Preserve intermediate percentages if observed. Both programmer reads returned NONE with null setpoint, constraints and next change. This evidence covers one Panasonic installation.
+
+Only the two manual CK04 reads use expanded, bounded filtering. Review before sharing. The programmer filter remains strict. A fourth manual request checks heating and domesticHotWater under home.heatPump.consumption.cop, following the field selection in [Felix’s Energy IQ implementation](https://github.com/Head/ha-tado-x/blob/main/custom_components/tado_x/api.py). No billing data requested. Check availability and the aggregation period against Care & Protect. No periodic query, new entities, Panasonic dependency or change to controls. Remove the temporary COP query with the trial diagnostics before release unless separately approved. Live r2 validation pending.
+
+#### DEV-008.7 r1 — temporary diagnostic build, 22 December 2026
+
+Based on accepted DEV-008.6 r1 (SHA-256 9213fbc1b51f9266f50c3343be579d714e706b13187b54ab81cec05945e716a2). Maintainer confirmed all six live checks on both homes, including PR04 Gas boiler and RELAY. Issue #20 reports successful CK04 creation, matching power, and an Idle observation at 0 W. The earlier diagnostic session identified DOMESTIC_HOT_WATER. Functional long-run validation and cooling evidence remain outstanding. Ordinary Hot Water polling showed Unknown mode without a reported warning. The three buttons and mode selector are unverified on CK04.
+
+Align activity display labels with Care & Protect and use Heat Pump Power Consumption for watts. Preserve state codes and identities. On request, read a single connected optimizer's state, details and the home's programmer DHW state. A selected download explicitly requests these reads even with normal polling disabled. There is no new periodic read, action or command. Inspect safe field subsets only. Match against app observations. No independent efficiency endpoint has been verified. No calculated COP. The three reads are sequential and the response times are retrieval timestamps.
+
+Before any release remove the trial diagnostics.py, ck04_snapshot.py, get_heat_pump_details if unused and the temporary tests. Reassess validated fields and capabilities independently of the discovery build. See the r2 entry for subsequent r1 results.
+
+#### DEV-008.6 r1 — 21 December 2026
+
+Built on DEV-008.3D r1. The maintainer confirmed no heat pump settings or sensors, unchanged usage projections and healthy coordinators on two homes without CK04. One brief Child Lock reversal was observed on first use and did not recur. CK04 live sensor validation remains pending.
+
+Adapted [donalfenwick’s PR #66](https://github.com/exabird/ha-tado-x/pull/66) for room and other devices independently of battery status. Control Mode is read-only with an optional interface attribute. The PR04 app shows Gas boiler and Relay. Live API field availability and HA display await confirmation. No control writes or new API requests.
+
+#### DEV-008.5 r4 acceptance and DEV-008.3D sensor trial r1 — 21 December 2026
+
+The maintainer reports stable Child Lock behaviour on r4 for immediate reversals, reversals around five seconds and later reversals. The five-second per-home delay is retained. Physical TR04, RU05, Open Window and Flow Temperature testing remains outstanding. Accepted development baseline is DEV-008.5 r4, SHA-256 0853ef29b804c611b85a9c1e6b654efbeecc84659deba709368c709eaf9f8906.
+
+Issue #20 collaborator Huub confirmed a single CK04 in otherDevices and supplied three diagnostic readings (787 W and 854 W heating, 82 W NONE). Head provided the endpoint lead. Only one sample came from the timed session. The approximately 45-minute observed interval does not prove account tier or source freshness. Idle consumption remains visible. Cooling and domestic hot water mappings are provisional pending field evidence.
+
+The trial introduces two opt-in sensors, independent polling and API accounting. The additional details and Energy IQ endpoints are excluded. No diagnostic trial code, automatic quota adjustment or version increment. Offline tests use simulated payloads and HA stand-ins. Live testing on homes with and without CK04, app comparisons and independent accuracy checks remain outstanding. No publication approval.
+
+### Working and acceptance principles
+
+- Begin from the complete development ZIP and verify its relationship to GitHub. Keep the source archive, release tag and public release documents unchanged until a separately approved future release requires updates.
+- Screen fresh reports for configuration or expected behaviour before developing fixes. Ask for minimal redacted logs/response fields; exclude tokens, credentials, serials and private identifiers. Use on-demand read-only diagnostics only if needed and agree their scope.
+- Preserve all supported functions and interfaces, multi-home isolation, existing identities, home-scoped schedules and API quotas. Keep provisional hardware-specific work outside release scope until evidence and a practical validation route exist.
+- Record decisions, evidence, changes and limitations in this file; distinguish simulation/static validation from actual Home Assistant/Tado testing. No version or further release is assumed.
+- Any substantive future release requires agreement on scope, full documentation audit, static and regression checks, appropriate live testing, exact publication-ready package approval and verification of the published tag and synchronised branches.
+
 
 ## DEV-007 — Post-v1.4.0 development and maintenance (20 November 2026)
 

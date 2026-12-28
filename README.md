@@ -4,7 +4,7 @@ An independently maintained custom integration for controlling and monitoring **
 
 Tado X Enhanced builds on the original [Tado X integration by exabird](https://github.com/exabird/ha-tado-x) (version v1.8.11), adding multi-home support, Home and Away schedule management, reusable schedule profiles, domestic hot-water controls, richer room diagnostics and API quota forecasting.
 
-> **Version:** 1.4.1. See [GitHub Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases) for available downloads. Some features depend on your Tado hardware, subscription and API responses. This is a cloud-based integration and is subject to Tado API limits. Code development and documentation assisted by AI.
+> **Version:** 1.5.0. See [GitHub Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases) for available downloads. Some features depend on your Tado hardware, subscription and API responses. This is a cloud-based integration and is subject to Tado API limits. Code development and documentation assisted by AI.
 
 **[Changelog](CHANGELOG.md)** · [Report an issue](https://github.com/rleatherb/ha-tado-x-enhanced/issues) · [Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases)
 
@@ -18,6 +18,8 @@ Tado X Enhanced builds on the original [Tado X integration by exabird](https://g
 - **Historic data:** Retrieve historic data for temperature, humidity and heating (requires Tado Auto-Assist subscription for days before today).
 - **Hot water:** Where supported, view hot-water state, choose Schedule/Off/Boost and inspect boost or schedule-change timing; compatible OpenTherm systems expose hot-water temperature control.
 - **Coordinator reliability:** Per-home health and command-refresh diagnostics, stale-data detection, optional dataset failure isolation and explicit warnings when unavailable capabilities are suspended.
+- **Control Mode:** [Read the device’s heating strategy](docs/ENTITIES.md#control-mode) on supported receivers and wired thermostats.
+- **Heat Pump Optimizer X:** Optional read-only monitoring of activity, power, heating, hot water schedules and efficiency for one CK04 per home. [See available entities](docs/ENTITIES.md#heat-pump-optimizer-x-ck04). [Check the API cost](docs/CONFIGURATION.md#heat-pump-monitoring) before enabling.
 - **Physical devices:** Capability-driven Blink Display buttons and depleted battery reporting.
 - **Open window status:** Open window expiry and remaining time available via `open_window_detected`, `open_window_ends_at`, and `open_window_remaining_minutes` climate attributes.
 - **API monitoring:** Track quota limit, remaining calls, current usage, rolling observed daily usage and theoretical daily usage. Learn the approximate reset time from server-reported quota observations rather than assuming a fixed clock time.
@@ -45,7 +47,7 @@ For a fresh installation on Home Assistant 2026.11+, open **Settings → Marketp
 
 ## Configuration
 
-Each configured Tado home has its own options under **Settings → Devices & services → Tado X → Configure**.
+Each configured Tado home has its own options under **Settings → Devices & services → Tado X Enhanced → Configure**.
 
 | Setting | Purpose |
 | :--- | :--- |
@@ -60,7 +62,8 @@ Each configured Tado home has its own options under **Settings → Devices & ser
 | Air comfort | Enable air-comfort data. |
 | Running times | Enable heating running-time data. |
 | Flow temperature | Enable supported flow-temperature controls/data. |
-| Hot water | Enable domestic hot-water functionality where supported. |
+| Hot water | Enable conventional hot-water functionality where supported. |
+| [Heat pump monitoring](docs/CONFIGURATION.md#heat-pump-monitoring) | Optional for one identified CK04 per home. Off by default. Activity and power default to 1× the main interval and details to 5×. Supported COP readings refresh about every six hours. |
 
 Polling settings can also be changed through `tado_x.set_polling_options`, without a restart. See [Configuration](docs/CONFIGURATION.md) for quota recommendations and the API usage sensors.
 
@@ -74,7 +77,8 @@ Available entities vary with hardware, account capabilities and configuration.
 | :--- | :--- |
 | **Tado X Home** | Home ID; presence sensors/select; API quota, calls, current usage, estimated daily usage and reset time; home-wide heating buttons and schedule refresh/save/restore controls; supported hot-water sensors, mode selector and buttons; flow-temperature controls. |
 | **Tado X Room** | Climate thermostat; temperature, humidity, heating power and running time; next schedule change, temperature and power; open-window/heating/override status; termination settings; save/restore profile selectors; **Refresh Schedule** button. |
-| **Physical Tado X device** | Battery, device temperature, temperature offset, connection state, low-battery status, child lock and a Blink Display action button to identify the physical device where supported. |
+| **Physical Tado X device** | Battery, device temperature, temperature offset, connection state, low-battery status, child lock (VA04 only) and a Blink Display action button to identify the physical device where supported. |
+| **[Heat Pump Optimizer X (CK04)](docs/ENTITIES.md#heat-pump-optimizer-x-ck04)** | Connectivity plus up to 20 optional read-only entities covering electrical power, activity, heating settings and schedules, cylinder temperature, hot water status and both COP readings. |
 | **Weather / air comfort / mobile** | Optional weather, comfort and presence entities. |
 
 ### Room schedule profiles
@@ -183,7 +187,7 @@ max: 10
 
 ### API usage projections
 
-The existing **API estimated daily usage** sensor extrapolates observed consumption over the last 60 minutes (provisional after 10 minutes). For slow polling, this can miss infrequent requests or temporarily overstate their contribution. Its freshness tolerance follows the configured main polling interval. The **API theoretical daily usage** sensor immediately projects the periodic request workload from current main/supplementary/schedule settings and room count, with a per-category calls/day breakdown in attributes. Neither sensor makes extra API calls. The theoretical model excludes unpredictable activity and is not a guaranteed upper bound.
+The existing **API estimated daily usage** sensor extrapolates observed consumption over the last 60 minutes (provisional after 10 minutes). For slow polling, this can miss infrequent requests or temporarily overstate their contribution. Its freshness tolerance follows the configured main polling interval. The **API theoretical daily usage** sensor immediately projects the periodic request workload from current main, supplementary, heat pump and schedule settings and room count, with a per-category calls/day breakdown in attributes. Neither sensor makes extra API calls. The theoretical model excludes unpredictable activity and is not a guaranteed upper bound.
 
 ### Whole-home actions
 
@@ -199,7 +203,7 @@ Supported physical Tado X devices expose a **Blink Display** button when the dev
 
 ### Coordinator health and OpenTherm
 
-Coordinator Health identifies failed optional datasets, with error categories and HTTP status codes where available. Ordinary failed supplementary reads respect the configured polling multiplier. Flow Temperature and Hot Water polling is suspended per home after two consecutive HTTP 404 responses before a successful read in the current session; the saved option remains selected, suspended datasets are shown separately in Coordinator Health, and routine API usage estimates exclude them. The coordinator reports **Healthy with warnings** (`healthy_with_warnings`) when core updates are successful and no active optional failure remains, but one or more selected datasets are suspended. Healthy indicates there are no such warnings. Automations checking specifically for Healthy may need to account for the additional state. Reload or disable and re-enable the option to retry. Other errors keep normal retry behaviour. See [Entities](docs/ENTITIES.md#coordinator-health) for health diagnostics and [OpenTherm hot-water setpoint](docs/ENTITIES.md#opentherm-hot-water-setpoint) for capability-dependent temperature control and relay-control limitations.
+Coordinator Health identifies failed optional datasets, with error categories and HTTP status codes where available. Ordinary failed supplementary reads respect the configured polling multiplier. Polling for each Flow Temperature, conventional Hot Water, heat pump state or heat pump details endpoint is suspended per home after two consecutive HTTP 404 responses before a successful read in the current session; the saved option remains selected, suspended datasets are shown separately in Coordinator Health, and routine API usage estimates exclude them. The coordinator reports **Healthy with warnings** (`healthy_with_warnings`) when core updates are successful and no active optional failure remains, but one or more selected datasets are suspended. Healthy indicates there are no such warnings. Automations checking specifically for Healthy may need to account for the additional state. Reload or disable and re-enable the option to retry. Other errors keep normal retry behaviour. See [Entities](docs/ENTITIES.md#coordinator-health) for health diagnostics and [OpenTherm hot-water setpoint](docs/ENTITIES.md#opentherm-hot-water-setpoint) for capability-dependent temperature control and relay-control limitations.
 
 ## Compatibility and limitations
 
@@ -213,6 +217,8 @@ Coordinator Health identifies failed optional datasets, with error categories an
 - **Version 1.4.0 validation:** The maintainer reported successful live tests of schedule controls, heating durations, device identification, coordinator diagnostics and command refreshes, and all ten combined-system checks on two non-OpenTherm homes. OpenTherm setpoint operation was reported working by an external tester; the latest relay-control default-disablement behaviour has not been confirmed on OpenTherm hardware. Physical battery depletion and mobile device monitoring were not live-tested. Exceptional API failure conditions have simulated coverage. The root cause of [issue #16](https://github.com/rleatherb/ha-tado-x-enhanced/issues/16) remains unconfirmed.
 
 - **Version 1.4.1 maintenance validation:** Live testing of supplementary failure diagnostics, Flow Temperature suspension on an installation without that capability, warning logging, recovery by option toggling, API projections and two-home isolation succeeded. Automated regression tests cover retry timing, date rollover, supported and unavailable Hot Water/Flow Temperature paths, interrupted attempts, reload state, entity availability and Coordinator Health state precedence. Unsupported Hot Water and supported Flow Temperature control are not established by the maintainer's live tests.
+
+- **Heat pump validation:** A contributor tested the [CK04 monitoring entities](docs/ENTITIES.md#heat-pump-optimizer-x-ck04) for several days on one Panasonic Aquarea installation. Testing covered heating, standby, scheduled hot water, COP and reloads. Cooling, other manufacturers and every possible override state have not been verified. Power readings come from Tado and do not establish independent metering accuracy.
 
 ## Releases and changes
 
@@ -234,5 +240,7 @@ This project is distributed under the **[MIT License](LICENSE)**. The licence fi
 The MIT licence permits use, modification and redistribution subject to retention of the required copyright and permission notices. See the complete [LICENSE](LICENSE) file for its terms and warranty disclaimer.
 
 Hot-water temperature control builds on [upstream PR #74 by lchovanec](https://github.com/exabird/ha-tado-x/pull/74), with integration testing and feedback from [@gmagniez](https://github.com/gmagniez). Depleted-battery handling addresses [upstream issue #72](https://github.com/exabird/ha-tado-x/issues/72) and [PR #87 by @Somberland](https://github.com/exabird/ha-tado-x/pull/87).
+
+Thanks to [Huub (@homaadegroot)](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20#issuecomment-8119285940) for the feature request, diagnostic comparisons and multi-day Panasonic Aquarea testing, to [Felix (@Head)](https://github.com/Head/ha-tado-x) for the heat pump API and efficiency query examples, and to [@donalfenwick](https://github.com/exabird/ha-tado-x/pull/66) for the Control Mode proposal.
 
 Project maintenance and GitHub code ownership: [@rleatherb](https://github.com/rleatherb).

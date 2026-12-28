@@ -15,8 +15,9 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import TadoXApi, TadoXAuthError
-from .polling_options import apply_polling_changes
+from .polling_options import POLLING_KEYS, apply_polling_changes
 from .const import (
+    CONF_ENABLE_HEAT_PUMP, CONF_HEAT_PUMP_MULTIPLIER, CONF_HEAT_PUMP_DETAILS_MULTIPLIER,
     CONF_ENABLE_HOLIDAY_POLLING,
     CONF_SUPPLEMENTARY_POLL_MULTIPLIER,
     DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER,
@@ -327,7 +328,18 @@ class TadoXOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage the options."""
+        current = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        has_pump = bool(current and current.data and current.data.heat_pump_serial)
         if user_input is not None:
+            pump = user_input.get("heat_pump", {}) if has_pump else {}
+            pump_changes = {}
+            if pump:
+                pump_changes = {
+                    CONF_ENABLE_HEAT_PUMP: pump[CONF_ENABLE_HEAT_PUMP],
+                    CONF_HEAT_PUMP_MULTIPLIER: int(pump[CONF_HEAT_PUMP_MULTIPLIER]),
+                    CONF_HEAT_PUMP_DETAILS_MULTIPLIER: int(pump.get(
+                        CONF_HEAT_PUMP_DETAILS_MULTIPLIER, current.heat_pump_details_multiplier)),
+                }
             # HA sections submit nested dictionaries. Flatten only known fields;
             # keep persisted configuration flat for existing runtime consumers.
             user_input = {
@@ -385,14 +397,9 @@ class TadoXOptionsFlow(OptionsFlow):
                     coordinator.api.has_auto_assist = has_auto_assist
             await apply_polling_changes(
                 self.hass, self.config_entry, coordinator,
-                {key: value for key, value in new_data.items()
-                 if key in (CONF_SCAN_INTERVAL, CONF_ENABLE_SCHEDULE_POLLING,
-                            CONF_SCHEDULE_POLL_INTERVAL, CONF_ENABLE_HOLIDAY_POLLING,
-                            CONF_SUPPLEMENTARY_POLL_MULTIPLIER,
-    DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER, CONF_ENABLE_WEATHER,
-                            CONF_ENABLE_MOBILE_DEVICES, CONF_ENABLE_AIR_COMFORT,
-                            CONF_ENABLE_RUNNING_TIMES, CONF_ENABLE_FLOW_TEMP,
-                            CONF_ENABLE_HOT_WATER)},
+                {**{key: value for key, value in new_data.items()
+                    if key in POLLING_KEYS and key not in (CONF_ENABLE_HEAT_PUMP, CONF_HEAT_PUMP_MULTIPLIER, CONF_HEAT_PUMP_DETAILS_MULTIPLIER)},
+                 **pump_changes},
             )
 
             return self.async_create_entry(title="", data={})
@@ -433,6 +440,23 @@ class TadoXOptionsFlow(OptionsFlow):
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
         )
+        pump_fields = {}
+        if has_pump:
+            interval = current_interval if current_interval > 0 else default_interval
+            choices = [
+                selector.SelectOptionDict(
+                    value=str(m), label=f"{m}× ({interval*m} s · +{86400/(interval*m):g}/24 h)"
+                ) for m in SUPPLEMENTARY_POLL_MULTIPLIERS
+            ]
+            pump_fields[vol.Required("heat_pump")] = section(vol.Schema({
+                vol.Required(CONF_ENABLE_HEAT_PUMP, default=current.enable_heat_pump): bool,
+                vol.Required(CONF_HEAT_PUMP_DETAILS_MULTIPLIER, default=str(current.heat_pump_details_multiplier)):
+                    selector.SelectSelector(selector.SelectSelectorConfig(
+                        options=choices, mode=selector.SelectSelectorMode.DROPDOWN)),
+                vol.Required(CONF_HEAT_PUMP_MULTIPLIER, default=str(current.heat_pump_multiplier)):
+                    selector.SelectSelector(selector.SelectSelectorConfig(
+                        options=choices, mode=selector.SelectSelectorMode.DROPDOWN)),
+            }), {"collapsed": False})
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -453,7 +477,6 @@ class TadoXOptionsFlow(OptionsFlow):
                         vol.Schema({
                             vol.Required(
                                 CONF_SUPPLEMENTARY_POLL_MULTIPLIER,
-    DEFAULT_SUPPLEMENTARY_POLL_MULTIPLIER,
                                 default=str(current_multiplier),
                             ): multiplier_selector,
                             vol.Required(CONF_ENABLE_WEATHER, default=current_enable_weather): bool,
@@ -464,6 +487,7 @@ class TadoXOptionsFlow(OptionsFlow):
                         }),
                         {"collapsed": False},
                     ),
+                    **pump_fields,
                     vol.Required("schedule_checking"): section(
                         vol.Schema({
                             vol.Required(CONF_ENABLE_SCHEDULE_POLLING, default=current_schedule_polling): bool,

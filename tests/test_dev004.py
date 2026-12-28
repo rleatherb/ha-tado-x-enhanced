@@ -10,7 +10,7 @@ for name in ('const.py', 'config_flow.py', 'coordinator.py', 'holiday_mode.py', 
 # Execute the actual coordinator's pure caching/accounting methods in a small stub.
 mod = ast.parse((root/'coordinator.py').read_text())
 cls = next(n for n in mod.body if isinstance(n, ast.ClassDef) and n.name == 'TadoXDataUpdateCoordinator')
-names = {'get_api_calls_per_update', 'is_optional_polling_enabled', 'should_refresh_supplementary', 'mark_supplementary_attempt', 'mark_supplementary_success', 'update_supplementary_settings'}
+names = {'invalidate_supplementary', 'get_api_calls_per_update', 'is_optional_polling_enabled', 'should_refresh_supplementary', 'mark_supplementary_attempt', 'mark_supplementary_success', 'update_supplementary_settings'}
 methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
 module = ast.Module(body=[ast.ClassDef(name='Stub', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])
 ns = {'Any': object}

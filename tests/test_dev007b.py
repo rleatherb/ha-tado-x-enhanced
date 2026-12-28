@@ -300,7 +300,7 @@ async def test_entity_guards():
     button.entity_description = SimpleNamespace(key="boost_hot_water", press_fn=c.api.boost_domestic_hot_water)
     select = extract("select.py", "TadoXDhwModeSelect", {"available", "async_select_option"})()
     select.coordinator = c
-    switch = extract("switch.py", "TadoXFlowTempAutoAdaptationSwitch", {"available", "async_turn_on", "async_turn_off"})()
+    switch = extract("switch.py", "TadoXFlowTempAutoAdaptationSwitch", {"available", "_async_set_enabled", "async_turn_on", "async_turn_off"})()
     switch.coordinator = c
     number = extract("number.py", "TadoXMaxFlowTemperature", {"available", "async_set_native_value"})()
     number.coordinator = c

@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Schedules](SCHEDULES.md) · [Examples](EXAMPLES.md) · [Architecture](ARCHITECTURE.md)
 
-Tado X Enhanced v1.4.1 registers **31 actions** under `tado_x`, available in **Developer Tools → Actions**. The following parameters were checked against the service schemas in `custom_components/tado_x/__init__.py` and descriptions in `services.yaml`.
+Tado X Enhanced v1.5.0 registers **31 actions** under `tado_x`, available in **Developer Tools → Actions**. The following parameters were checked against the service schemas in `custom_components/tado_x/__init__.py` and descriptions in `services.yaml`.
 
 **Targeting:** `entity_id` identifies a room climate entity and resolves its home. For home-level actions, `device_id` identifies the **Tado X Home** device; it may be omitted only when a single home is configured. `set_temperature_offset` requires the physical device's `device_id`. Profile names are free-text strings (up to 80 characters), validated against the names defined for the selected home.
 
@@ -30,7 +30,7 @@ Tado X Enhanced v1.4.1 registers **31 actions** under `tado_x`, available in **D
 | `restore_schedule_profile_default` | Apply home-wide default to selected room | `entity_id`, `profile` (both required) | 1.0.0 |
 | `create_schedule_profile` | Create a custom home-wide profile class | `profile` (required), `device_id` (optional home device) | 1.0.0 |
 | `delete_schedule_profile` | Delete a custom home-wide profile class and its saved data | `profile` (required), `device_id` (optional home device); built-ins prohibited | 1.0.0 |
-| `set_polling_options` | Change per-home polling settings without restarting | `device_id` (optional for single home); any subset of supported polling fields listed below | 1.2.0 |
+| `set_polling_options` | Change per-home polling settings without restarting | `device_id` (optional for single home); any subset of supported polling fields listed below | 1.2.0, extended in 1.5.0 |
 | `reset_schedule_default` | Reset a built-in home-wide default to factory fallback | `profile` (required built-in name), `device_id` (optional home device) | 1.0.0 |
 
 Version identifies the introduction or documented interface update in Tado X Enhanced; inherited actions are marked separately. Internal refresh-monitoring changes are not treated as new action interfaces.
@@ -92,7 +92,9 @@ data:
 
 The `device_id` line may be omitted for a single-home installation.
 
-Supported optional fields: `scan_interval` (30–3600), `supplementary_poll_multiplier` (1, 2, 5, 10), `schedule_poll_interval` (900–86400), `enable_schedule_polling`, `enable_holiday_polling`, `enable_weather`, `enable_air_comfort`, `enable_running_times`, `enable_flow_temp`, `enable_mobile_devices` and `enable_hot_water`. All `enable_*` fields are booleans. A day/night automation should also run at Home Assistant startup to restore the appropriate current setting after a restart.
+In 1.5.0, for a single detected CK04, optional fields `enable_heat_pump` (boolean), `heat_pump_multiplier` (activity and power) and `heat_pump_details_multiplier` (heating and water details) control monitoring. Each multiplier accepts 1, 2, 5 or 10. Efficiency polling is automatic where supported. Disable monitoring with `enable_heat_pump: false` even if hardware is missing. Check [quota costs](CONFIGURATION.md#heat-pump-monitoring) before enabling. Retry a suspended heat pump endpoint by disabling and re-enabling monitoring.
+
+Other supported optional fields: `scan_interval` (30–3600), `supplementary_poll_multiplier` (1, 2, 5, 10), `schedule_poll_interval` (900–86400), `enable_schedule_polling`, `enable_holiday_polling`, `enable_weather`, `enable_air_comfort`, `enable_running_times`, `enable_flow_temp`, `enable_mobile_devices` and `enable_hot_water`. All `enable_*` fields are booleans. A day/night automation should also run at Home Assistant startup to restore the appropriate current setting after a restart.
 
 
 ## Whole-home actions

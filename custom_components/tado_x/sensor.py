@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from time import monotonic
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -23,8 +24,11 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .heat_pump import TEMPERATURES, PERCENTAGES, SPACE_MODES, COP_KEYS, discover
+from .pump_entity import PumpEntity
 from .api_projection import project_daily_api_usage
-from .const import DEVICE_TYPE_NAMES, API_QUOTA_FREE_TIER, API_QUOTA_PREMIUM, DOMAIN, FEATURE_ENTITY_MAP
+from .device_info import physical_device_info
+from .const import API_QUOTA_FREE_TIER, API_QUOTA_PREMIUM, DOMAIN, FEATURE_ENTITY_MAP
 from .coordinator import (
     TadoXData,
     TadoXDataUpdateCoordinator,
@@ -481,7 +485,7 @@ async def async_setup_entry(
                 continue
             entities.append(TadoXRoomSensor(coordinator, room_id, description))
 
-    # Add device sensors (for devices with batteries - valves and sensors)
+    # Battery sensors remain restricted to devices reporting a battery.
     for device in coordinator.data.devices.values():
         if device.battery_state:  # Only devices with batteries
             for description in DEVICE_SENSORS:
@@ -500,6 +504,35 @@ async def async_setup_entry(
                 entities.append(TadoXAirComfortSensor(coordinator, room_id, description))
 
     async_add_entities(entities)
+
+    # Relay receivers have no battery. Discover settings even after a partial first poll.
+    added_controls: set[str] = set()
+
+    @callback
+    def add_control_modes() -> None:
+        for serial, device in coordinator.data.devices.items():
+            if serial and device.control_mode and serial not in added_controls:
+                added_controls.add(serial)
+                async_add_entities([TadoXControlMode(coordinator, serial)])
+
+    add_control_modes()
+    entry.async_on_unload(coordinator.async_add_listener(add_control_modes))
+
+    # The optional pair can be enabled live without reloading other entities.
+    added_pumps: set[str] = set()
+
+    @callback
+    def add_heat_pump_sensors() -> None:
+        serial = coordinator.data.heat_pump_serial
+        if serial and coordinator.enable_heat_pump and serial not in added_pumps:
+            added_pumps.add(serial)
+            async_add_entities([TadoXHeatPumpSensor(coordinator, serial, key)
+                                for key in ("heat_pump_power", "heat_pump_mode")])
+
+    add_heat_pump_sensors()
+    entry.async_on_unload(coordinator.async_add_listener(add_heat_pump_sensors))
+
+    discover(coordinator, entry, async_add_entities, PumpSensor, binary=False)
 
     # Set initial disabled_by state based on feature flags
     from homeassistant.helpers import entity_registry as er
@@ -521,6 +554,10 @@ async def async_setup_entry(
         if not entity_entry.unique_id:
             continue
         
+        # New CK04 diagnostics follow their own default and user preferences.
+        if entity_entry.unique_id.endswith("_hp_feedback"):
+            continue
+
         # Check if this entity matches a disabled feature
         should_be_disabled = False
         for feature_flag, entity_keys in FEATURE_ENTITY_MAP.items():
@@ -637,6 +674,12 @@ class TadoXHomeSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEntit
             schedule_enabled=bool(manager and manager.poll_enabled),
             schedule_interval=manager.poll_interval if manager else 3600,
             room_count=len(coordinator.data.rooms),
+            heat_pump=coordinator.is_optional_polling_enabled("heat_pump"),
+            heat_pump_multiplier=coordinator.heat_pump_multiplier,
+            pump_details=coordinator.is_optional_polling_enabled("heat_pump_details"),
+            details_multiplier=coordinator.heat_pump_details_multiplier,
+            pump_cop=bool(coordinator.is_optional_polling_enabled("heat_pump_details")
+                          and coordinator.data.pump_details and coordinator.data.pump_details.efficiency),
         )
 
     @property
@@ -650,6 +693,11 @@ class TadoXHomeSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEntit
             "estimated_calls_per_day": round(projection.total, 1),
             "main_calls_per_day": round(projection.main, 1),
             "supplementary_calls_per_day": round(projection.supplementary, 1),
+            "heat_pump_calls_per_day": round(projection.heat_pump, 1),
+            "heat_pump_multiplier": self.coordinator.heat_pump_multiplier,
+            "heat_pump_details_multiplier": self.coordinator.heat_pump_details_multiplier,
+            "heat_pump_details_calls_per_day": round(projection.details, 1),
+            "heat_pump_cop_calls_per_day": projection.cop,
             "schedule_calls_per_day": round(projection.schedule, 1),
             "quota_allowance": _get_api_quota(self.coordinator.data),
             "main_poll_interval_seconds": self.coordinator._scan_interval,
@@ -788,51 +836,8 @@ class TadoXDeviceSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEnt
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        device = self._device
-        if not device:
-            return DeviceInfo(
-                identifiers={(DOMAIN, self._serial_number)},
-            )
-
-
-        # Determine via_device - link to room if device has one, otherwise to home
-        via_device_identifier = (
-            (DOMAIN, f"{self.coordinator.home_id}_{device.room_id}")
-            if device.room_id
-            else (DOMAIN, str(self.coordinator.home_id))
-        )
-
-        # Generate device name with room name and numbering
-        base_name = DEVICE_TYPE_NAMES.get(device.device_type, device.device_type)
-
-        if device.room_id and device.room_name:
-            # Count devices of same type in same room to determine numbering
-            same_type_in_room = sorted([
-                d.serial_number for d in self.coordinator.data.devices.values()
-                if d.room_id == device.room_id and d.device_type == device.device_type
-            ])
-
-            if len(same_type_in_room) > 1:
-                # Multiple devices of same type - add number
-                device_number = same_type_in_room.index(self._serial_number) + 1
-                device_name = f"{base_name} {device_number} - {device.room_name}"
-            else:
-                # Only one device of this type - no number needed
-                device_name = f"{base_name} - {device.room_name}"
-        else:
-            # No room - use serial number suffix (e.g., Bridge)
-            device_name = f"{base_name} ({self._serial_number[-4:]})"
-
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._serial_number)},
-            name=device_name,
-            manufacturer="Tado",
-            model=DEVICE_TYPE_NAMES.get(device.device_type, device.device_type),
-            serial_number=device.serial_number,
-            sw_version=device.firmware_version,
-            via_device_id=self.coordinator.parent_device_ids[via_device_identifier],
-        )
+        """Return the shared physical device registration."""
+        return physical_device_info(self.coordinator, self._serial_number)
 
     @property
     def native_value(self) -> Any:
@@ -846,6 +851,45 @@ class TadoXDeviceSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEnt
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         self.async_write_ha_state()
+
+
+class TadoXControlMode(TadoXDeviceSensor):
+    """Read the configured relay strategy independently of live heat demand."""
+
+    MODES = {
+        "GAS_BOILER": "gas_boiler",
+        "UNDERFLOOR_HEATING": "underfloor_heating",
+        "HEAT_PUMP": "heat_pump",
+        "NO_TEMPERATURE_CONTROL": "continuous_on_request",
+    }
+
+    def __init__(self, coordinator: TadoXDataUpdateCoordinator, serial: str) -> None:
+        super().__init__(coordinator, serial, TadoXDeviceSensorEntityDescription(
+            key="control_mode",
+            translation_key="control_mode",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            icon="mdi:tune-variant",
+            device_class=SensorDeviceClass.ENUM,
+            options=[*self.MODES.values(), "other"],
+            value_fn=lambda device: TadoXControlMode.MODES.get(device.control_mode, "other")
+            if device.control_mode else None,
+        ))
+        self._attr_unique_id = f"{coordinator.home_id}_{serial}_control_mode"
+
+    @property
+    def available(self) -> bool:
+        device = self._device
+        return bool(super().available and device and device.control_mode)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        device = self._device
+        attrs = {}
+        if device and device.therm_interface_type:
+            attrs["interface_type"] = device.therm_interface_type
+        if device and device.control_mode and device.control_mode not in self.MODES:
+            attrs["raw_control_mode"] = device.control_mode
+        return attrs
 
 
 class TadoXAirComfortSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEntity):
@@ -956,6 +1000,86 @@ class TadoXHolidaySensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEn
                 "room_settings": data.get("roomSettings"), "hot_water_settings": data.get("hotWaterSettings")}
 
 
+class PumpSensor(PumpEntity, SensorEntity):
+    """Read-only settings, measurements, schedule and efficiency."""
+
+    def __init__(self, coordinator, serial, key):
+        super().__init__(coordinator, serial, key)
+        if key in TEMPERATURES:
+            self._attr_device_class = SensorDeviceClass.TEMPERATURE
+            self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+            if key == "hp_water_temperature":
+                self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif key in PERCENTAGES:
+            self._attr_native_unit_of_measurement = PERCENTAGE
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif key == "hp_water_next_change":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        elif key == "hp_feedback":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        elif key == "hp_space_mode":
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = [*SPACE_MODES.values(), "other"]
+        elif key in COP_KEYS:
+            self._attr_suggested_display_precision = 2
+            self._attr_icon = "mdi:chart-line"
+
+    @property
+    def native_value(self):
+        return self.reading
+
+
+class TadoXHeatPumpSensor(CoordinatorEntity[TadoXDataUpdateCoordinator], SensorEntity):
+    """Two device entities share one home-level state read."""
+
+    _attr_has_entity_name = True
+    _modes = {"NONE": "idle", "HEATING": "heating", "COOLING": "cooling",
+              "DOMESTIC_HOT_WATER": "hot_water"}
+
+    def __init__(self, coordinator, serial, key):
+        super().__init__(coordinator)
+        self._serial = serial
+        self._power = key == "heat_pump_power"
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{coordinator.home_id}_{serial}_{key}"
+        if self._power:
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+            self._attr_native_unit_of_measurement = "W"
+        else:
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = list(self._modes.values())
+
+    @property
+    def device_info(self):
+        return DeviceInfo(identifiers={(DOMAIN, self._serial)})
+
+    @property
+    def available(self):
+        c = self.coordinator
+        d = c.data
+        return bool(super().available and d and not d.rate_limited
+                    and c.is_optional_polling_enabled("heat_pump")
+                    and d.heat_pump_serial == self._serial
+                    and d.heat_pump_observed is not None
+                    and monotonic() - d.heat_pump_observed <= 2 * c._scan_interval * c.heat_pump_multiplier
+                    and (d.heat_pump_power if self._power else d.heat_pump_mode) is not None)
+
+    @property
+    def native_value(self):
+        data = self.coordinator.data
+        return data.heat_pump_power if self._power else self._modes.get(data.heat_pump_mode)
+
+    @callback
+    def _check_age(self, now):
+        if not self.available:
+            self.async_write_ha_state()
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_interval(self.hass, self._check_age, timedelta(seconds=30)))
+
+
 class TadoXCoordinatorHealthSensor(SensorEntity):
     """Independent local watchdog, even when coordinator updates stop."""
 
@@ -983,7 +1107,17 @@ class TadoXCoordinatorHealthSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return self.coordinator.health.attributes(self.coordinator._scan_interval)
+        c = self.coordinator
+        attrs = c.health.attributes(c._scan_interval)
+        if c.data and (c.data.heat_pump_count or c.enable_heat_pump):
+            attrs.update(heat_pump_count=c.data.heat_pump_count,
+                         heat_pump_polling=c.is_optional_polling_enabled("heat_pump"),
+                         heat_pump_multiplier=c.heat_pump_multiplier,
+                         heat_pump_details_multiplier=c.heat_pump_details_multiplier,
+                         heat_pump_details_polling=c.is_optional_polling_enabled("heat_pump_details"),
+                         heat_pump_efficiency_supported=(c.data.pump_details.efficiency
+                                                         if c.data.pump_details else None))
+        return attrs
 
     @callback
     def _check_health(self, now=None):
