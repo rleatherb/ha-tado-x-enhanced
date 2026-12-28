@@ -5,7 +5,26 @@
 **Version described by this package:** `1.5.0`  
 **Stable branch:** `main`  
 **Development branch:** `develop`  
-**Updated:** 27 December 2026
+**Updated:** 28 December 2026
+
+## v1.5.0 published · DEV-008 complete · 28 December 2026
+
+[Release v1.5.0](https://github.com/rleatherb/ha-tado-x-enhanced/releases/tag/v1.5.0) was published as the latest stable release at 08:30:43 GMT following [PR #21](https://github.com/rleatherb/ha-tado-x-enhanced/pull/21). This entry supersedes earlier plans and outstanding candidate checks below.
+
+- The approved RC1 archive has SHA-256 `fb73480a9e09df2ecb5c78c9221b83c31b5d8ed3c6a346fdd5d3f8332a697216`. Its 69 files matched the published Git tree `5c5fd8c90ba6d38d2ff42c151fcaa4213c43d301`. The tag, main and synchronised develop pointed to `6b0740f89b5754e7e329af78975989289f51bdc1` before this documentation-only update on develop. No runtime or version change.
+- The exact archive passed 21 standalone scripts and 12 additional function checks. The repository documentation review and static checks covered 44 Python files, eight JSON files, services YAML, 31 actions, five translation sets, 20 CK04 entities, 76 local links and anchors, and 39 parsed examples.
+- The maintainer accepted RC.1–RC.12 on the two-home installation, with RC.5 qualified. Child Lock occasionally showed a transient reversal in Home Assistant. In one case Off → On occurred in the same second and Off returned 11 seconds later at a 30-second polling interval. Cause unconfirmed. RC.6 was consistent and RC.12 passed overnight with no issues reported. No claim of 24 hours of observation or live coverage of every write path.
+- [Issue #20](https://github.com/rleatherb/ha-tado-x-enhanced/issues/20) closed as completed after publication. The Panasonic Aquarea validation below applies to the unchanged functional code. Six maintainer comments now direct readers to the latest release in place of obsolete build and guide links. Preserve contributor reports. Removing links does not establish deletion of hosted files.
+
+### Maintenance carry-forward
+
+Monitor [#16](https://github.com/rleatherb/ha-tado-x-enhanced/issues/16) and the Child Lock observation separately. Seek reproducible timings and redacted diagnostics before changing refresh behaviour. COP month rollover feedback is welcome. Existing hardware validation limits remain. Heating Optimization and conventional programmer handling on CK04 systems are deferred. No further hardware-dependent changes without evidence and a realistic validation opportunity.
+
+## DEV-009 · Room Temperature Reference (RTR)
+
+Begin with DEV-009.1, baseline verification and the evidence record in section 2 of the agreed implementation specification. Project Sources contain RTR_Architecture_and_Design_Principles.md (revision 2) and DEV-009_RTR_Implementation_Specification.md (revision 1), both dated 26 December 2026. They are planning references outside the published repository.
+
+Trace temperature and offset semantics, timestamp provenance and device inventory completeness before implementation. Distinguish an explicit zero offset from missing or invalid data. Record unresolved questions by model. Use existing observations only. Preserve per-home isolation, all existing interfaces, polling costs and native heating. RTR scope excludes adaptive control, modulation, pre-heating and schedule changes. Implementation and a target release version remain unassigned.
 
 ## DEV-008 closeout and v1.5.0 RC1 — 27 December 2026
 
