@@ -149,7 +149,7 @@
         },
         "tariff": {
           "name": "Tarif",
-          "description": "Preis pro Einheit (z. B. 0,85 €/m³)."
+          "description": "Preis pro Einheit in der Hauptwährungseinheit, bis zu vier Nachkommastellen (z. B. 0,85 für 0,85 €/m³ oder 0,245 für 24,5 p/kWh)."
         },
         "unit": {
           "name": "Einheit",

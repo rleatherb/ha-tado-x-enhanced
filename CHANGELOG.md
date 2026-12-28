@@ -8,6 +8,12 @@ The project is independently maintained and is derived from the original Tado X 
 
 **[Readme](README.md)** · [Report an issue](https://github.com/rleatherb/ha-tado-x-enhanced/issues) · [Releases](https://github.com/rleatherb/ha-tado-x-enhanced/releases)
 
+## Unreleased
+
+### Fixed
+
+- `set_eiq_tariff` no longer loses precision when converting the tariff to cents. Whole-cent values such as 0.29 were sent one cent low, and fractional cents such as 24.5p/kWh (0.245) were dropped. Values are now rounded to two decimal places of a cent, and the action's tariff field accepts up to four decimal places.
+
 ## [1.5.0](https://github.com/rleatherb/ha-tado-x-enhanced/releases/tag/v1.5.0) — Heat Pump Optimizer X support and device improvements
 
 ### Added
